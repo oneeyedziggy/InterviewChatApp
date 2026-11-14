@@ -1,3 +1,6 @@
+vi.mock('../utils/authenticatedTransport', () => ({
+  authenticatedFetch: (url: string, init?: RequestInit) => fetch(url, init),
+}));
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   fireEvent,

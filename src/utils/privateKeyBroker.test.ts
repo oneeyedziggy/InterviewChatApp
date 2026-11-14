@@ -109,6 +109,38 @@ describe('privateKeyBroker', () => {
     await expect(broker.brokerGetPrivateKey('bob')).resolves.toBeNull();
   });
 
+  it('keeps the broker alive while a key is held and on page hide', async () => {
+    vi.useFakeTimers();
+    const worker = createWorkerMock(() => ({ ok: true }));
+    Object.defineProperty(globalThis.navigator, 'serviceWorker', {
+      value: {
+        register: vi.fn(async () => ({ active: worker })),
+        ready: Promise.resolve({ active: worker }),
+      },
+      configurable: true,
+    });
+
+    const broker = await import('./privateKeyBroker');
+    const stored = broker.brokerSetPrivateKey('alice', 'private-key');
+    await vi.advanceTimersByTimeAsync(0);
+    await expect(stored).resolves.toBe(true);
+    const pings = () =>
+      worker.postMessage.mock.calls.filter(([request]) => request.cmd === 'ping')
+        .length;
+
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(pings()).toBe(1);
+    window.dispatchEvent(new Event('pagehide'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(pings()).toBe(2);
+
+    const cleared = broker.brokerClearAllPrivateKeys();
+    await vi.advanceTimersByTimeAsync(0);
+    await cleared;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(pings()).toBe(2);
+  });
+
   it('restores from the registered active broker without waiting for page control', async () => {
     const worker = createWorkerMock(() => ({ ok: true, privateKey: 'unlocked-key' }));
     Object.defineProperty(globalThis.navigator, 'serviceWorker', {

@@ -11,6 +11,13 @@ func NewStateStore(path string) (StateStore, error) {
 }
 
 type StateStore interface {
+	UsernameNamespace(proposed string) (string, error)
+	UsernameClaims() (map[string]UsernameClaim, error)
+	RegisterUsername(Registration) (UsernameClaim, bool, error)
+	ReplaceUsername(UsernameClaim) (UsernameClaim, error)
+	UsernameAvailable(hash, self string) (bool, error)
+	ValidUsernameInvite(code string) (bool, error)
+	RemoveUsername(userID string) error
 	Save(messages Messages, rooms []string, users map[string]string, userPubKeys map[string]string) error
 	SaveMessage(message Message, metadata MessagePersistenceMetadata) error
 	SaveWithIdentity(

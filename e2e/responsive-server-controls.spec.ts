@@ -180,12 +180,10 @@ for (const mobile of [false, true]) {
       );
       await assertEdgeContact(page, mobile);
       await capture(page, testInfo, `${mode}-${colorScheme}-expanded`);
-      await page
-        .getByRole('button', { name: 'Show server abbreviations' })
-        .click();
+      await page.getByRole('button', { name: 'Collapse servers' }).click();
       await assertEdgeContact(page, mobile);
       await capture(page, testInfo, `${mode}-${colorScheme}-collapsed`);
-      await page.getByRole('button', { name: 'Show server names' }).click();
+      await page.getByRole('button', { name: 'Expand servers' }).click();
     }
   });
 
@@ -431,6 +429,62 @@ test('created invite URL copies from management and recovers after reload', asyn
   await verify();
 });
 
+for (const width of [1440, 375]) {
+  test(`home layout places rail and all three panels correctly at ${width}px`, async ({
+    isolatedServer,
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await register(page, isolatedServer.url);
+    await createServer(page);
+
+    const rail = await page.locator('.app-server-tabs-panel').boundingBox();
+    const panes = await page
+      .locator('.app-layout-pane')
+      .evaluateAll((elements) =>
+        elements.map((element) => {
+          const rect = element.getBoundingClientRect();
+          return {
+            left: rect.left,
+            top: rect.top,
+            width: rect.width,
+            children: element.childElementCount,
+          };
+        }),
+      );
+    expect(rail).not.toBeNull();
+    expect(panes).toHaveLength(3);
+    expect(panes.every((pane) => pane.children === 1)).toBe(true);
+
+    const thread = page.locator('.app-message-thread-area');
+    if (width >= 768) {
+      // Rail sits beside the panels and the row fills the remaining width.
+      expect(panes[0].left).toBeGreaterThanOrEqual(rail!.x + rail!.width - 1);
+      expect(Math.abs(panes[0].top - rail!.y)).toBeLessThanOrEqual(1);
+      const right = panes[2].left + panes[2].width;
+      expect(right).toBeGreaterThan(width - 2);
+      await expect(thread).toBeVisible();
+      expect((await thread.boundingBox())!.height).toBeGreaterThan(200);
+    } else {
+      const roomsHeader = page
+        .getByRole('complementary', { name: 'Rooms panel', exact: true })
+        .locator('.app-mobile-panel-header');
+      const messages = page.getByRole('region', {
+        name: 'Messages and composer panel',
+        exact: true,
+      });
+      await expect(thread).toBeInViewport();
+      expect((await thread.boundingBox())!.height).toBeGreaterThan(200);
+      await messages
+        .getByRole('button', { name: 'Previous panel', exact: true })
+        .click();
+      await expect(roomsHeader).toBeInViewport();
+      const header = await roomsHeader.boundingBox();
+      expect(header!.y).toBeGreaterThanOrEqual(rail!.y + rail!.height - 1);
+    }
+  });
+}
+
 test('desktop server rail has no outer frame, background or trailing spacing', async ({
   isolatedServer,
   page,
@@ -444,13 +498,13 @@ test('desktop server rail has no outer frame, background or trailing spacing', a
   await expect(rail).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await expect(rail).toHaveCSS('padding-top', '0px');
   await expect(rail).toHaveCSS('margin-right', '0px');
-  await expect(page.getByRole('button', { name: 'Add a server' })).toHaveCSS(
-    'margin-right',
-    '4px',
-  );
+  const addButton = page.getByRole('button', { name: 'Add a server' });
+  const addBox = await addButton.boundingBox();
+  expect(addBox).not.toBeNull();
+  expect(Math.round(addBox?.height ?? 0)).toBe(38);
 });
 
-test('mobile label toggle keeps the rail wide and Add/Join validates invite links', async ({
+test('mobile rail collapses to abbreviations and Add/Join validates invite links', async ({
   isolatedServer,
   page,
 }) => {
@@ -459,14 +513,10 @@ test('mobile label toggle keeps the rail wide and Add/Join validates invite link
 
   const rail = page.locator('.app-server-tabs-panel');
   await expect(rail).toBeVisible();
-  const initialWidth = await rail.evaluate(
-    (element) => element.getBoundingClientRect().width,
-  );
-  await page.getByRole('button', { name: 'Show server abbreviations' }).click();
-  await expect(
-    page.getByRole('button', { name: 'Show server names' }),
-  ).toBeVisible();
-  await expect(rail).toHaveJSProperty('clientWidth', initialWidth);
+  await page.getByRole('button', { name: 'Collapse servers' }).click();
+  await expect(rail).toHaveClass(/app-server-tabs-panel--collapsed/);
+  await page.getByRole('button', { name: 'Expand servers' }).click();
+  await expect(rail).not.toHaveClass(/app-server-tabs-panel--collapsed/);
 
   await page.getByRole('button', { name: 'Add a server' }).click();
   await expect(

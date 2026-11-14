@@ -11,6 +11,7 @@ export const ScrollableDiv = styled.div<{
   padding: ${(props) => props.$padding || '15px'};
   overflow-y: auto;
   flex: 1 1 auto;
+  min-height: 0;
   flex-direction: ${(props) => props.$flexDirection || 'column'};
   margin-left: ${(props) => props.$marginLeft || '0'};
   width: 100%;

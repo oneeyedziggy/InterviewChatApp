@@ -5,7 +5,11 @@ export function loadFixtureManifest(path, expectedRunId) {
     throw new Error('FIXTURE_MANIFEST is required');
   }
   const manifest = JSON.parse(open(path));
-  if (manifest.version !== 1 || !Array.isArray(manifest.actors)) {
+  if (
+    manifest.version !== 2 ||
+    !manifest.serverId ||
+    !Array.isArray(manifest.actors)
+  ) {
     throw new Error('unsupported fixture manifest');
   }
   if (!SAFE_RUN_ID.test(manifest.runId || '')) {
@@ -22,7 +26,10 @@ export function loadFixtureManifest(path, expectedRunId) {
       !actor.userId ||
       !actor.sessionId ||
       !actor.publicKey ||
-      !actor.privateKey
+      !actor.privateKey ||
+      actor.serverId !== manifest.serverId ||
+      typeof actor.sessionId !== 'string' ||
+      actor.sessionId.split('.').length !== 5
     ) {
       throw new Error('fixture actor is missing credentials');
     }

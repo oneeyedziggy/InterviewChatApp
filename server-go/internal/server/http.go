@@ -99,7 +99,8 @@ func NewHTTPHandler(sm *ServerManager) http.Handler {
 				http.Error(w, "unknown server", http.StatusNotFound)
 				return
 			}
-			fn(tenant.ChatServer, w, r)
+			if !tenant.ChatServer.authenticateHTTP(w, r) { return }
+			tenant.ChatServer.serveAuthenticatedHTTP(w, r, fn)
 		}
 	}
 
@@ -112,6 +113,18 @@ func NewHTTPHandler(sm *ServerManager) http.Handler {
 		}))
 	}
 	log.Println("Registered /api/server-public-key handler")
+	for _, prefix := range []string{"", basePath} {
+		if prefix=="" && basePath!="" { continue }
+		for _, routePrefix := range []string{prefix} {
+			mux.HandleFunc(routePrefix+"/api/username-availability",tenantHandler(func(cs *ChatServer,w http.ResponseWriter,r *http.Request){cs.handleUsernameAvailability(w,r)}))
+			mux.HandleFunc(routePrefix+"/api/username-claim",tenantHandler(func(cs *ChatServer,w http.ResponseWriter,r *http.Request){cs.handleUsernameClaim(w,r)}))
+		}
+		if basePath=="" { break }
+	}
+	if basePath!="" {
+		mux.HandleFunc("/api/username-availability",tenantHandler(func(cs *ChatServer,w http.ResponseWriter,r *http.Request){cs.handleUsernameAvailability(w,r)}))
+		mux.HandleFunc("/api/username-claim",tenantHandler(func(cs *ChatServer,w http.ResponseWriter,r *http.Request){cs.handleUsernameClaim(w,r)}))
+	}
 
 	mux.HandleFunc("/api/server-status", tenantHandler(func(cs *ChatServer, w http.ResponseWriter, r *http.Request) {
 		cs.handleServerStatus(w, r)
@@ -142,7 +155,10 @@ func NewHTTPHandler(sm *ServerManager) http.Handler {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(ServerCreationChallengeResponse{Capability: capability, ExpiresAt: expiresAt, ServerPublicKey: serverPublicKey})
+		sm.mu.Lock()
+		namespace := sm.capabilities[hashCreationCapability(capability)].UsernameNamespace
+		sm.mu.Unlock()
+		_ = json.NewEncoder(w).Encode(ServerCreationChallengeResponse{Capability: capability, ExpiresAt: expiresAt, ServerPublicKey: serverPublicKey, UsernameNamespace:namespace,UsernamePolicyVersion:1})
 	}
 	mux.HandleFunc("/api/server-creation-capability", creationChallengeHandler)
 	if basePath != "" {
@@ -155,8 +171,13 @@ func NewHTTPHandler(sm *ServerManager) http.Handler {
 			return
 		}
 		var request CreateServerRequest
-		if err := json.NewDecoder(r.Body).Decode(&request); err != nil || request.Capability == "" || request.PublicKey == "" || request.Signature == "" || request.UserID == "" || request.UsernameHash == "" || request.UsernameCiphertext == "" {
+		r.Body = http.MaxBytesReader(w,r.Body,512*1024)
+		if err := json.NewDecoder(r.Body).Decode(&request); err != nil || request.Capability == "" || request.PublicKey == "" || request.Signature == "" || request.UserID == "" || request.UsernameHash == "" || request.UsernameCiphertext == "" || request.UsernamePolicyVersion != 1 {
 			http.Error(w, "invalid creation request", http.StatusBadRequest)
+			return
+		}
+		if !validUsernameClaim(request.UsernameHash,request.UsernameCiphertext,request.UsernamePolicyVersion,true) {
+			writeUsernameError(w,400,"invalid_username_claim","Invalid username claim")
 			return
 		}
 		publicKey, err := crypto.NewKeyFromArmored(request.PublicKey)
@@ -170,7 +191,8 @@ func NewHTTPHandler(sm *ServerManager) http.Handler {
 			return
 		}
 		signature, err := crypto.NewPGPSignatureFromArmored(request.Signature)
-		if err != nil || verifyRing.VerifyDetached(crypto.NewPlainMessageFromString("server-create:v1:"+request.Capability), signature, time.Now().Unix()) != nil {
+		signingPayload, _ := json.Marshal([]any{"server-create:v2", request.Capability, request.UserID, request.UsernameHash, request.UsernameCiphertext, request.UsernamePolicyVersion})
+		if err != nil || verifyRing.VerifyDetached(crypto.NewPlainMessage(signingPayload), signature, time.Now().Unix()) != nil {
 			http.Error(w, "invalid creation proof", http.StatusUnauthorized)
 			return
 		}
@@ -191,7 +213,7 @@ func NewHTTPHandler(sm *ServerManager) http.Handler {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(CreateServerResponse{ServerID: tenant.ID, Alias: tenant.Alias, SessionID: sessionID, ServerPublicKey: capability.TenantPublicKey, UserID: request.UserID})
+		_ = json.NewEncoder(w).Encode(CreateServerResponse{ServerID: tenant.ID, Alias: tenant.Alias, SessionID: sessionID, ServerPublicKey: capability.TenantPublicKey, UserID: request.UserID,UsernameNamespace:tenant.ChatServer.usernameNamespace,UsernamePolicyVersion:1})
 	}
 	mux.HandleFunc("/api/servers", createServerHandler)
 	if basePath != "" {

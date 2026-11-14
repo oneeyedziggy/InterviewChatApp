@@ -3,6 +3,7 @@ import { SOCKET_EVENTS } from '../../constants';
 import {
   decryptMessageForUser,
   encryptForAllUsers,
+  filterPubKeysForEncryption,
   loadKeysAsync,
   loadUserPublicKeyEntries,
 } from '../gpg';
@@ -196,7 +197,7 @@ export const parseUserIdsFromPubKeyPayload = (
 
 /** Stored public keys overlaid with any keys from an incoming payload (string or `{ publicKey }` entries). */
 export const collectEncryptionRecipients = (
-  incomingUserPubKeys: unknown,
+  incomingUserPubKeys: unknown = undefined,
 ): Record<string, string> => {
   const entries = loadUserPublicKeyEntries() || {};
   const recipients: Record<string, string> = {};
@@ -230,7 +231,7 @@ export const collectEncryptionRecipients = (
     }
   }
 
-  return recipients;
+  return filterPubKeysForEncryption(recipients, {});
 };
 
 const encryptValueMap = async (

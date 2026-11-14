@@ -3,6 +3,7 @@ import { check } from 'k6';
 import { actorForVU, loadFixtureManifest } from './lib/fixtures.js';
 import {
   authoritativeRoomIDs,
+  authenticateActors,
   connectActor,
   createOpaqueRoom,
   events,
@@ -23,7 +24,11 @@ export const options = {
   },
 };
 
-export default function () {
+export function setup() {
+  return authenticateActors(manifest);
+}
+
+export default function (manifest) {
   const actor = actorForVU(manifest);
   const state = {
     connected: false,
@@ -58,6 +63,12 @@ export default function () {
     actionResult(socket, payload) {
       if (payload?.success === false) {
         state.error = `${payload.action}:${payload.code}`;
+        socket.close();
+      }
+    },
+    operationResult(socket, payload) {
+      if (payload?.success === false) {
+        state.error = `operation:${payload.code}`;
         socket.close();
       }
     },

@@ -1,20 +1,16 @@
-import { useEffect, useRef, useState, type MouseEvent } from 'react';
+import { useEffect, useState, type MouseEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { Ellipsis } from 'lucide-react';
 import { apiPathForServer, withBasePath } from '@/utils/appPaths';
+import { authenticatedFetch } from '../utils/authenticatedTransport';
 import {
   clearServerSessionForUser,
   loadKeysForServerAsync,
 } from '../utils/gpg';
 import { AppModal } from './AppModal';
+import { JoinServerAsDialog } from './JoinServerAsDialog';
 import { ContextMenuItem, ContextMenuSurface } from './styled/ContextMenu';
-import {
-  CONTEXT_MENU_CLOSE_EVENT,
-  closeOtherContextMenus,
-} from '../utils/contextMenuEvents';
 import { createServerForCurrentUser } from '../utils/serverCreation';
-import { parseInviteUrl } from '../utils/inviteLinks';
-import { joinServerFromInvite } from '../utils/serverJoining';
+import { parseInviteUrl, type ParsedInviteLink } from '../utils/inviteLinks';
 import {
   loadServerMemberships,
   loadServerMembershipsAsync,
@@ -22,6 +18,16 @@ import {
   removeServerMembership,
   type ServerMembership,
 } from '../utils/serverRegistry';
+import {
+  CONTEXT_MENU_CLOSE_EVENT,
+  closeOtherContextMenus,
+} from '../utils/contextMenuEvents';
+
+const firstGraphemeOf = (label: string) =>
+  Array.from(label.trim())[0]?.toUpperCase() ?? '?';
+
+const abbreviationFor = (membership: ServerMembership) =>
+  membership.shorthand?.trim() || firstGraphemeOf(membership.label);
 
 export const ServerTabsPanel = () => {
   const [memberships, setMemberships] = useState<ServerMembership[]>([]);
@@ -31,26 +37,15 @@ export const ServerTabsPanel = () => {
     {},
   );
   const [isCreateOpen, setIsCreateOpen] = useState(false);
-  const [serverInput, setServerInput] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const submissionPending = useRef(false);
+  const [newServerLabel, setNewServerLabel] = useState('');
+  const [isCreating, setIsCreating] = useState(false);
   const [createError, setCreateError] = useState('');
-  const [serverMenu, setServerMenu] = useState<{
-    membership: ServerMembership;
+  const [joinInvite, setJoinInvite] = useState<ParsedInviteLink | null>(null);
+  const [menu, setMenu] = useState<{
+    serverId: string;
     anchor: DOMRect;
   } | null>(null);
-  const inputValue = serverInput.trim();
-  const isJoinInput = (() => {
-    if (!inputValue) return false;
-    try {
-      parseInviteUrl(inputValue, window.location.origin);
-      return true;
-    } catch {
-      return /^(?:[a-z][a-z\d+.-]*:|\/|\?|www\.|[^\s/]+\.[a-z]{2,}(?:[/:?#]|$))/i.test(
-        inputValue,
-      );
-    }
-  })();
+  const inviteInput = /^(?:\/|https?:\/\/|www\.)/i.test(newServerLabel.trim());
 
   useEffect(() => {
     const refresh = () => {
@@ -83,15 +78,26 @@ export const ServerTabsPanel = () => {
   }, []);
 
   useEffect(() => {
-    if (!serverMenu) return;
-    const close = () => setServerMenu(null);
-    document.addEventListener('mousedown', close);
-    window.addEventListener(CONTEXT_MENU_CLOSE_EVENT, close);
-    return () => {
-      document.removeEventListener('mousedown', close);
-      window.removeEventListener(CONTEXT_MENU_CLOSE_EVENT, close);
+    if (!menu) return;
+    const closeOnPointerDown = (event: PointerEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest('.app-server-tab-menu-button')) return;
+      if (target?.closest('[role="menu"]')) return;
+      setMenu(null);
     };
-  }, [serverMenu]);
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMenu(null);
+    };
+    const closeShared = () => setMenu(null);
+    document.addEventListener('pointerdown', closeOnPointerDown, true);
+    document.addEventListener('keydown', closeOnEscape);
+    window.addEventListener(CONTEXT_MENU_CLOSE_EVENT, closeShared);
+    return () => {
+      document.removeEventListener('pointerdown', closeOnPointerDown, true);
+      document.removeEventListener('keydown', closeOnEscape);
+      window.removeEventListener(CONTEXT_MENU_CLOSE_EVENT, closeShared);
+    };
+  }, [menu]);
 
   const openServer = (
     membership: ServerMembership,
@@ -114,45 +120,46 @@ export const ServerTabsPanel = () => {
     setActiveServerId(server);
   };
 
-  const submitServer = async () => {
-    if (!inputValue || submissionPending.current) return;
-    submissionPending.current = true;
-    setIsSubmitting(true);
-    setCreateError('');
-    try {
-      if (isJoinInput) {
-        const invite = parseInviteUrl(inputValue, window.location.origin);
-        const joined = await joinServerFromInvite(invite);
-        openServer(joined.membership, {
-          sessionId: joined.sessionId,
-          username: joined.username,
-        });
-      } else {
-        const created = await createServerForCurrentUser(inputValue);
-        openServer(
-          {
-            serverId: created.serverId,
-            alias: created.alias,
-            label: created.label,
-            username: created.username,
-            userId: created.userId,
-          },
-          { sessionId: created.sessionId, username: created.username },
+  const submitAddServer = async () => {
+    const trimmedInput = newServerLabel.trim();
+    if (inviteInput) {
+      try {
+        const invite = parseInviteUrl(trimmedInput, window.location.origin);
+        setCreateError('');
+        setNewServerLabel('');
+        setIsCreateOpen(false);
+        setJoinInvite(invite);
+      } catch (error) {
+        setCreateError(
+          error instanceof Error ? error.message : 'Paste a valid invite link.',
         );
       }
-      setServerInput('');
+      return;
+    }
+
+    setIsCreating(true);
+    setCreateError('');
+    try {
+      const created = await createServerForCurrentUser(trimmedInput);
+      setNewServerLabel('');
       setIsCreateOpen(false);
+      openServer(
+        {
+          serverId: created.serverId,
+          alias: created.alias,
+          label: created.label,
+          username: created.username,
+          displayName: created.username,
+          userId: created.userId,
+        },
+        { sessionId: created.sessionId, username: created.username },
+      );
     } catch (error) {
       setCreateError(
-        error instanceof Error
-          ? error.message
-          : isJoinInput
-            ? 'Unable to join this server.'
-            : 'Unable to create a server.',
+        error instanceof Error ? error.message : 'Unable to create a server.',
       );
     } finally {
-      submissionPending.current = false;
-      setIsSubmitting(false);
+      setIsCreating(false);
     }
   };
 
@@ -163,7 +170,7 @@ export const ServerTabsPanel = () => {
       'Leave this server? You will lose access to its messages, and all local data for this server will be deleted.',
     );
     if (!confirmed) return;
-    const response = await fetch(
+    const response = await authenticatedFetch(
       apiPathForServer('/api/leave-server', membership.serverId),
       {
         method: 'POST',
@@ -173,6 +180,7 @@ export const ServerTabsPanel = () => {
           sessionId: keys.sessionId,
         }),
       },
+      keys,
     );
     if (!response.ok) {
       const data = (await response.json().catch(() => ({}))) as {
@@ -191,89 +199,101 @@ export const ServerTabsPanel = () => {
     }
   };
 
+  const openTabMenu = (
+    serverId: string,
+    event: MouseEvent<HTMLButtonElement>,
+  ) => {
+    event.stopPropagation();
+    const anchor = event.currentTarget.getBoundingClientRect();
+    if (menu?.serverId !== serverId) {
+      closeOtherContextMenus();
+    }
+    setMenu((current) =>
+      current?.serverId === serverId ? null : { serverId, anchor },
+    );
+  };
+
   return (
     <aside
       className={`app-server-tabs-panel${collapsed ? ' app-server-tabs-panel--collapsed' : ''}`}
-      data-labels-collapsed={collapsed}
       aria-label="Servers"
     >
       <button
         type="button"
         className="app-server-tabs-toggle"
-        aria-label={
-          collapsed ? 'Show server names' : 'Show server abbreviations'
-        }
-        title={collapsed ? 'Show server names' : 'Show server abbreviations'}
+        aria-label={collapsed ? 'Expand servers' : 'Collapse servers'}
+        title={collapsed ? 'Expand servers' : 'Collapse servers'}
         onClick={() => setCollapsed((value) => !value)}
       >
         {collapsed ? '»' : '«'}
       </button>
       <div className="app-server-tabs-list">
-        {memberships.map((membership) => {
-          const isActive =
-            (membership.alias || membership.serverId) === activeServerId;
-          return (
-            <div
-              key={membership.serverId}
-              className={`app-server-tab-row${isActive ? ' app-server-tab-row--active' : ''}`}
+        {memberships.map((membership) => (
+          <div
+            className={`app-server-tab-row${(membership.alias || membership.serverId) === activeServerId ? ' app-server-tab-row--active' : ''}${menu?.serverId === membership.serverId ? ' app-server-tab-row--menu-open' : ''}`}
+            key={membership.serverId}
+          >
+            <button
+              type="button"
+              className={`app-server-tab${(membership.alias || membership.serverId) === activeServerId ? ' app-server-tab--active' : ''}`}
+              title={membership.label}
+              aria-label={membership.label}
+              onClick={() => openServer(membership)}
             >
-              <button
-                type="button"
-                className={`app-server-tab${isActive ? ' app-server-tab--active' : ''}`}
-                title={membership.label}
-                aria-label={membership.label}
-                onClick={() => openServer(membership)}
-                onContextMenu={(event) => event.preventDefault()}
-              >
-                <span aria-hidden="true">
-                  {collapsed
-                    ? membership.shorthand
-                    : membership.label.slice(0, 1).toUpperCase()}
+              <span aria-hidden="true">
+                {collapsed
+                  ? abbreviationFor(membership)
+                  : firstGraphemeOf(membership.label)}
+              </span>
+              {!collapsed && (
+                <span className="app-server-tab-label">
+                  {membership.label}
+                  {(unreadByServer[membership.alias || membership.serverId] ||
+                    0) > 0 && (
+                    <span
+                      aria-label={`${unreadByServer[membership.alias || membership.serverId]} unread messages`}
+                    >
+                      {' '}
+                      ({unreadByServer[membership.alias || membership.serverId]}
+                      )
+                    </span>
+                  )}
                 </span>
-                {!collapsed && (
-                  <span className="app-server-tab-label">
-                    {membership.label}
-                    {(unreadByServer[membership.alias || membership.serverId] ||
-                      0) > 0 && (
-                      <span
-                        aria-label={`${unreadByServer[membership.alias || membership.serverId]} unread messages`}
-                      >
-                        {' '}
-                        (
-                        {
-                          unreadByServer[
-                            membership.alias || membership.serverId
-                          ]
-                        }
-                        )
-                      </span>
-                    )}
-                  </span>
-                )}
-              </button>
-              <button
-                type="button"
-                className="app-server-tab-menu-button"
-                aria-label={`Actions for ${membership.label}`}
-                title={`Actions for ${membership.label}`}
-                onClick={(event: MouseEvent<HTMLButtonElement>) => {
-                  event.stopPropagation();
-                  const anchor = event.currentTarget.getBoundingClientRect();
-                  setServerMenu((current) => {
-                    const next =
-                      current?.membership.serverId === membership.serverId
-                        ? null
-                        : { membership, anchor };
-                    if (!current) closeOtherContextMenus();
-                    return next;
-                  });
-                }}
-              >
-                <Ellipsis size={17} aria-hidden="true" />
-              </button>
-            </div>
-          );
-        })}
+              )}
+            </button>
+            <button
+              type="button"
+              className="app-server-tab-menu-button"
+              aria-label={`Actions for ${membership.label}`}
+              aria-expanded={menu?.serverId === membership.serverId}
+              title={`Actions for ${membership.label}`}
+              onClick={(event) => openTabMenu(membership.serverId, event)}
+            >
+              ⋯
+            </button>
+            {menu?.serverId === membership.serverId &&
+              createPortal(
+                <ContextMenuSurface
+                  role="menu"
+                  $top={menu.anchor.bottom + 4}
+                  $left={Math.max(8, menu.anchor.right - 150)}
+                  $zIndex={12010}
+                >
+                  <ContextMenuItem
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenu(null);
+                      void leaveServer(membership);
+                    }}
+                  >
+                    Leave server
+                  </ContextMenuItem>
+                </ContextMenuSurface>,
+                document.body,
+              )}
+          </div>
+        ))}
         <button
           type="button"
           className="app-server-tab app-server-tab--add"
@@ -287,50 +307,23 @@ export const ServerTabsPanel = () => {
           +
         </button>
       </div>
-      {serverMenu &&
-        createPortal(
-          <ContextMenuSurface
-            $top={serverMenu.anchor.bottom + 4}
-            $left={Math.max(8, serverMenu.anchor.left - 120)}
-            $zIndex={12010}
-            $minWidth={140}
-            onMouseDown={(event: MouseEvent<HTMLElement>) =>
-              event.stopPropagation()
-            }
-          >
-            <ContextMenuItem
-              type="button"
-              $danger
-              onClick={() => {
-                const { membership } = serverMenu;
-                setServerMenu(null);
-                void leaveServer(membership);
-              }}
-            >
-              Leave server
-            </ContextMenuItem>
-          </ContextMenuSurface>,
-          document.body,
-        )}
       <AppModal
         open={isCreateOpen}
         title="Add/Join a server"
         onClose={() => setIsCreateOpen(false)}
         showCloseButton
-        closeDisabled={isSubmitting}
+        closeDisabled={isCreating}
         actions={
           <button
             type="button"
             className="app-primary-button"
-            disabled={!inputValue || isSubmitting}
-            onClick={() => void submitServer()}
+            disabled={!newServerLabel.trim() || isCreating}
+            onClick={() => void submitAddServer()}
           >
-            {isJoinInput
-              ? isSubmitting
-                ? 'Joining...'
-                : 'Join server'
-              : isSubmitting
-                ? 'Creating...'
+            {isCreating
+              ? 'Creating...'
+              : inviteInput
+                ? 'Join server'
                 : 'Create server'}
           </button>
         }
@@ -339,27 +332,45 @@ export const ServerTabsPanel = () => {
           <span className="app-auth-label">Server name or invite link</span>
           <input
             className="app-text-input"
+            aria-label="Server name or invite link"
             autoFocus
-            value={serverInput}
-            disabled={isSubmitting}
+            disabled={isCreating}
+            value={newServerLabel}
             onChange={(event) => {
-              setServerInput(event.target.value);
+              setNewServerLabel(event.target.value);
               setCreateError('');
             }}
             onKeyDown={(event) => {
-              if (event.key === 'Enter' && inputValue && !isSubmitting) {
+              if (
+                event.key === 'Enter' &&
+                newServerLabel.trim() &&
+                !isCreating
+              ) {
                 event.preventDefault();
-                void submitServer();
+                void submitAddServer();
               }
             }}
           />
         </label>
         {createError && (
-          <span role="alert" className="app-auth-error">
+          <span className="app-auth-error" role="alert">
             {createError}
           </span>
         )}
       </AppModal>
+      {joinInvite && (
+        <JoinServerAsDialog
+          invite={joinInvite}
+          onClose={() => setJoinInvite(null)}
+          onJoined={(joined) => {
+            setJoinInvite(null);
+            openServer(joined.membership, {
+              sessionId: joined.sessionId,
+              username: joined.username,
+            });
+          }}
+        />
+      )}
     </aside>
   );
 };

@@ -32,7 +32,6 @@ const (
 	EventClientEditMessage              = "clientEditMessage"
 	EventClientDeleteMessage            = "clientDeleteMessage"
 	EventClientSendPublicKey            = "clientSendPublicKey"
-	EventClientUnblockUserDelta         = "clientUnblockUserDelta"
 	EventClientIdentityDirectoryRefresh = "clientIdentityDirectoryRefresh"
 	EventServerMessage                  = "serverMessage"
 	EventServerPublicKeyReceived        = "serverPublicKeyReceived"
@@ -98,16 +97,22 @@ type JoinRequest struct {
 }
 
 type LoginRequest struct {
+	UsernamePolicyVersion int `json:"usernamePolicyVersion,omitempty"`
+	Signature string `json:"signature,omitempty"`
+	Timestamp int64 `json:"timestamp,omitempty"`
+	Nonce string `json:"nonce,omitempty"`
 	UserID             string `json:"userId"`
 	UsernameHash       string `json:"usernameHash,omitempty"`
 	UsernameCiphertext string `json:"usernameCiphertext,omitempty"`
 	Password           string `json:"password,omitempty"`
 	PublicKey          string `json:"publicKey,omitempty"`
 	EncryptedUUID      string `json:"encryptedUUID,omitempty"`
+	Challenge          string `json:"challenge,omitempty"`
 	InviteCode         string `json:"inviteCode,omitempty"`
 }
 
 type LoginResponse struct {
+	Code string `json:"code,omitempty"`
 	SessionID       string `json:"sessionId,omitempty"`
 	UserID          string `json:"userId"`
 	Error           string `json:"error,omitempty"`
@@ -148,6 +153,8 @@ type ServerCreationChallengeRequest struct {
 }
 
 type ServerCreationChallengeResponse struct {
+	UsernameNamespace string `json:"usernameNamespace"`
+	UsernamePolicyVersion int `json:"usernamePolicyVersion"`
 	Capability      string `json:"capability,omitempty"`
 	ServerPublicKey string `json:"serverPublicKey,omitempty"`
 	ExpiresAt       int64  `json:"expiresAt,omitempty"`
@@ -155,6 +162,7 @@ type ServerCreationChallengeResponse struct {
 }
 
 type CreateServerRequest struct {
+	UsernamePolicyVersion int `json:"usernamePolicyVersion,omitempty"`
 	Capability         string `json:"capability"`
 	PublicKey          string `json:"publicKey"`
 	Signature          string `json:"signature"`
@@ -164,6 +172,8 @@ type CreateServerRequest struct {
 }
 
 type CreateServerResponse struct {
+	UsernameNamespace string `json:"usernameNamespace"`
+	UsernamePolicyVersion int `json:"usernamePolicyVersion"`
 	ServerID        string `json:"serverId"`
 	Alias           string `json:"alias"`
 	SessionID       string `json:"sessionId"`

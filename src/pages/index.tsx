@@ -6,7 +6,6 @@ import { HomeLeftPanel } from '../components/home/HomeLeftPanel';
 import { HomeRightPanel } from '../components/home/HomeRightPanel';
 import { useHomeAuth } from '../contexts/home/useHomePageSelectors';
 import { PageShell } from '../components/layout/PageShell';
-import { InPageDialogHost } from '../components/InPageDialogHost';
 import { ServerTabsPanel } from '../components/ServerTabsPanel';
 
 const HomeContent = () => {
@@ -14,9 +13,9 @@ const HomeContent = () => {
 
   // The server rail always renders so the create-server control stays reachable,
   // including for accounts that have not joined any server yet.
+  // AppLayoutRow counts children by position, so each panel must stay a separate child.
   return (
     <PageShell>
-      <InPageDialogHost />
       <div className="app-home-shell">
         {isSwitchingServer && (
           <div

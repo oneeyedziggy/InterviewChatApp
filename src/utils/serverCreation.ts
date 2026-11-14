@@ -1,5 +1,4 @@
 import { withBasePath } from '@/utils/appPaths';
-import { getUserIdByUsername } from '@/utils/identityMap';
 import {
   buildOpaqueUsernameEnvelope,
   loadKeysAsync,
@@ -12,9 +11,9 @@ export type CreatedServer = {
   serverId: string;
   alias: string;
   label: string;
-  sessionId: string;
   username: string;
   userId: string;
+  sessionId: string;
 };
 
 export class ServerCreationError extends Error {}
@@ -27,7 +26,7 @@ export const createServerForCurrentUser = async (
   requestedLabel: string,
 ): Promise<CreatedServer> => {
   const keys = await loadKeysAsync();
-  if (!keys?.privateKey || !keys.publicKey) {
+  if (!keys?.privateKey || !keys.publicKey || !keys.userId) {
     throw new ServerCreationError(
       'Unlock your account before creating a server.',
     );
@@ -44,29 +43,36 @@ export const createServerForCurrentUser = async (
   const capabilityData = (await capabilityResponse.json()) as {
     capability?: string;
     serverPublicKey?: string;
+    usernameNamespace?: string;
+    usernamePolicyVersion?: number;
   };
   if (
     !capabilityResponse.ok ||
     !capabilityData.capability ||
-    !capabilityData.serverPublicKey
+    !capabilityData.serverPublicKey ||
+    !capabilityData.usernameNamespace ||
+    capabilityData.usernamePolicyVersion !== 1
   ) {
     throw new ServerCreationError(
       'Failed to obtain a server creation capability.',
     );
   }
 
-  const userId = keys.userId || getUserIdByUsername(keys.username);
-  if (!userId) {
-    throw new ServerCreationError(
-      'Your account identity is incomplete. Please log in again before creating a server.',
-    );
-  }
+  const userId = keys.userId;
   const opaqueIdentity = await buildOpaqueUsernameEnvelope(
     keys.username,
-    keys.publicKey,
+    capabilityData.serverPublicKey,
+    capabilityData.usernameNamespace,
   );
   const signature = await signDetachedText(
-    `server-create:v1:${capabilityData.capability}`,
+    JSON.stringify([
+      'server-create:v2',
+      capabilityData.capability,
+      userId,
+      opaqueIdentity.usernameHash,
+      opaqueIdentity.usernameCiphertext,
+      capabilityData.usernamePolicyVersion,
+    ]),
     keys.privateKey,
   );
 
@@ -80,6 +86,7 @@ export const createServerForCurrentUser = async (
       userId,
       usernameHash: opaqueIdentity.usernameHash,
       usernameCiphertext: opaqueIdentity.usernameCiphertext,
+      usernamePolicyVersion: capabilityData.usernamePolicyVersion,
     }),
   });
   const data = (await response.json()) as {
@@ -93,7 +100,8 @@ export const createServerForCurrentUser = async (
     !response.ok ||
     !data.serverId ||
     !data.sessionId ||
-    !data.serverPublicKey
+    !data.serverPublicKey ||
+    (data.userId && data.userId !== userId)
   ) {
     throw new ServerCreationError('Failed to create the server.');
   }
@@ -109,9 +117,10 @@ export const createServerForCurrentUser = async (
   const label = requestedLabel.trim() || data.alias || data.serverId;
   upsertServerMembership({
     serverId: data.serverId,
-    alias: data.alias || data.serverId,
     label,
+    alias: data.alias,
     username: keys.username,
+    displayName: keys.username,
     userId: data.userId || userId,
   });
 
@@ -119,8 +128,8 @@ export const createServerForCurrentUser = async (
     serverId: data.serverId,
     alias: data.alias || data.serverId,
     label,
-    sessionId: data.sessionId,
     username: keys.username,
     userId: data.userId || userId,
+    sessionId: data.sessionId,
   };
 };

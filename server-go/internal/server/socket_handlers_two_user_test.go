@@ -269,6 +269,250 @@ func TestTwoUserGrantTimestampCollision(t *testing.T) {
 	}
 }
 
+func TestClientMessageRejectsPayloadChangesAfterSigning(t *testing.T) {
+	for _, field := range []string{"encryptedMessage", "replyTo"} {
+		t.Run(field, func(t *testing.T) {
+			cs := newIntegrationTestServer(t)
+			alice, bob := newTwoUserSigner(t), newTwoUserSigner(t)
+			sockets := twoUserSockets(t, cs, alice, bob)
+
+			room := "signed-payload-room"
+			roomID := cs.ensureRoomID(room)
+			cs.rooms = append(cs.rooms, room)
+			cs.messages[room] = []Message{}
+
+			payload := map[string]interface{}{
+				"room":             room,
+				"roomId":           roomID,
+				"encryptedMessage": twoUserCiphertext(t, "original message", alice, bob),
+				"replyTo":          float64(1234),
+			}
+			signedPayload := twoUserSigned(t, alice, EventClientMessage, payload)
+			if field == "encryptedMessage" {
+				signedPayload[field] = twoUserCiphertext(t, "tampered message", alice, bob)
+			} else {
+				signedPayload[field] = float64(5678)
+			}
+			before := cloneMessages(cs.messages)
+
+			sockets[0].invokeEvent(t, EventClientMessage, signedPayload)
+
+			if !reflect.DeepEqual(before, cs.messages) {
+				t.Fatalf("tampered %s mutated the message history", field)
+			}
+			twoUserAction(t, sockets[0], EventClientMessage, false, "unauthorized")
+		})
+	}
+}
+
+func TestClientMessageAuthorComesFromSignedIdentity(t *testing.T) {
+	cs := newIntegrationTestServer(t)
+	alice, bob := newTwoUserSigner(t), newTwoUserSigner(t)
+	sockets := twoUserSockets(t, cs, alice, bob)
+
+	room := "signed-author-room"
+	roomID := cs.ensureRoomID(room)
+	cs.rooms = append(cs.rooms, room)
+	cs.messages[room] = []Message{}
+	payload := map[string]interface{}{
+		"userId": alice.userID,
+		"room": room, "roomId": roomID,
+		"encryptedMessage": twoUserCiphertext(t, "authored by Alice", alice, bob),
+	}
+	payload["userId"] = bob.userID
+
+	sockets[0].invokeEvent(t, EventClientMessage, twoUserSigned(t, alice, EventClientMessage, payload))
+
+	messages := cs.messages[room]
+	if len(messages) != 1 {
+		t.Fatalf("got %d messages, want one accepted message", len(messages))
+	}
+	if messages[0].UserID != alice.userID {
+		t.Fatalf("payload userId spoofed message author: got %s, want signed user %s", messages[0].UserID, alice.userID)
+	}
+}
+
+func TestSignedMutationHandlersRejectAnotherUsersKey(t *testing.T) {
+	cs := newIntegrationTestServer(t)
+	socket, _, _ := newRegisteredFakeSocket(t, cs)
+	user, attacker := newTwoUserSigner(t), newTwoUserSigner(t)
+	cs.userPubKeys[user.userID] = user.publicKey
+	cs.userPubKeys[attacker.userID] = attacker.publicKey
+	cs.sessionCache.Set(user.sessionID, user.userID)
+	cs.sessionCache.Set(attacker.sessionID, attacker.userID)
+	room := "auth-matrix-room"
+	roomID := cs.ensureRoomID(room)
+	cs.rooms = append(cs.rooms, room)
+	cs.messages[room] = []Message{}
+
+	base := func(fields map[string]interface{}) map[string]interface{} {
+		payload := map[string]interface{}{
+			"userId":    user.userID,
+			"sessionId": user.sessionID,
+		}
+		for key, value := range fields {
+			payload[key] = value
+		}
+		return payload
+	}
+
+	events := []struct {
+		name    string
+		payload map[string]interface{}
+	}{
+		{
+			name: EventClientMessage,
+			payload: base(map[string]interface{}{
+				"room": room, "roomId": roomID,
+				"encryptedMessage": "ciphertext",
+			}),
+		},
+		{
+			name: EventClientNewRoom,
+			payload: base(map[string]interface{}{
+				"roomNameCiphertext": "ciphertext",
+				"roomNameHash": "room-hash",
+				"roomDirectoryUpdatedAt": time.Now().UnixMilli(),
+			}),
+		},
+		{
+			name: EventClientSendPublicKey,
+			payload: base(map[string]interface{}{
+				"fromUserId": user.userID, "publicKey": user.publicKey,
+			}),
+		},
+		{
+			name: EventClientIdentityDirectoryRefresh,
+			payload: base(map[string]interface{}{
+				"refreshedForUserIds": []interface{}{attacker.userID},
+			}),
+		},
+		{
+			name: EventClientRequestAccess,
+			payload: base(map[string]interface{}{
+				"requestAccess": map[string]interface{}{
+					"originalSenderId": attacker.userID,
+					"originalRoomId": roomID,
+					"messageTimestamp": int64(1),
+				},
+			}),
+		},
+		{
+			name: EventClientGrantAccess,
+			payload: base(map[string]interface{}{
+				"requestingUserId": attacker.userID, "originalRoomId": roomID,
+				"messageTimestamp": int64(1), "encryptedMessage": "ciphertext",
+			}),
+		},
+		{
+			name: EventClientDenyAccess,
+			payload: base(map[string]interface{}{
+				"requestingUserId": attacker.userID, "originalRoomId": roomID,
+				"messageTimestamp": int64(1),
+			}),
+		},
+		{
+			name: EventClientVoteJoin,
+			payload: base(map[string]interface{}{
+				"roomId": roomID, "requestingUserId": attacker.userID,
+				"voterUserId": user.userID, "vote": true,
+			}),
+		},
+		{
+			name: EventClientVoteMessage,
+			payload: base(map[string]interface{}{
+				"roomId": roomID, "messageTimestamp": int64(1), "voteType": "up",
+			}),
+		},
+		{
+			name: EventClientEditMessage,
+			payload: base(map[string]interface{}{
+				"roomId": roomID, "messageTimestamp": int64(1),
+				"encryptedMessage": "ciphertext",
+			}),
+		},
+		{
+			name: EventClientDeleteMessage,
+			payload: base(map[string]interface{}{
+				"roomId": roomID, "messageTimestamp": int64(1),
+			}),
+		},
+	}
+
+	for _, event := range events {
+		t.Run(event.name, func(t *testing.T) {
+			attacks := []struct {
+				name   string
+				signer *testUserSigner
+			}{
+				{
+					name: "wrong-signing-key",
+					signer: func() *testUserSigner {
+						forged := *user
+						forged.privateRing = attacker.privateRing
+						return &forged
+					}(),
+				},
+				{
+					name: "other-account-session",
+					signer: func() *testUserSigner {
+						mismatched := *user
+						mismatched.sessionID = attacker.sessionID
+						return &mismatched
+					}(),
+				},
+			}
+
+			for _, attack := range attacks {
+				t.Run(attack.name, func(t *testing.T) {
+					payload := make(map[string]interface{}, len(event.payload))
+					for key, value := range event.payload {
+						payload[key] = value
+					}
+					if attack.name == "other-account-session" {
+						payload["sessionId"] = attacker.sessionID
+					}
+					beforeMessages := cloneMessages(cs.messages)
+					beforeRooms := cloneStringSlice(cs.rooms)
+					beforePublicKeys := cloneStringMap(cs.userPubKeys)
+
+					signedPayload := twoUserSigned(t, attack.signer, event.name, payload)
+					if event.name == EventClientRequestAccess {
+						claims := make(map[string]string, len(payload)+3)
+						for key, value := range payload {
+							claims[key] = normalizeClaimValue(value)
+						}
+						requestAccess := payload["requestAccess"].(map[string]interface{})
+						claims["requestAccess.originalSenderId"] = normalizeClaimValue(requestAccess["originalSenderId"])
+						claims["requestAccess.originalRoomId"] = normalizeClaimValue(requestAccess["originalRoomId"])
+						claims["requestAccess.messageTimestamp"] = normalizeClaimValue(requestAccess["messageTimestamp"])
+						signedPayload = attack.signer.signMutationPayload(
+							t,
+							event.name,
+							payload,
+							claims,
+							time.Now().UnixMilli(),
+							uuid.NewString(),
+						)
+					}
+					socket.invokeEvent(t, event.name, signedPayload)
+
+					twoUserAction(t, socket, event.name, false, "unauthorized")
+					if !reflect.DeepEqual(beforeMessages, cs.messages) {
+						t.Fatalf("unauthorized request mutated messages for %s", event.name)
+					}
+					if !reflect.DeepEqual(beforeRooms, cs.rooms) {
+						t.Fatalf("unauthorized request mutated rooms for %s", event.name)
+					}
+					if !reflect.DeepEqual(beforePublicKeys, cs.userPubKeys) {
+						t.Fatalf("unauthorized request mutated public keys for %s", event.name)
+					}
+				})
+			}
+		})
+	}
+}
+
 func TestTwoUserServerContract(t *testing.T) {
 	contractTest := t
 	cs := newIntegrationTestServer(t)

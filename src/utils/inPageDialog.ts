@@ -7,6 +7,7 @@ type DialogRequestDetail = {
   kind: DialogKind;
   title: string;
   message: string;
+  confirmLabel?: string;
 };
 
 const confirmResolvers = new Map<string, (value: boolean) => void>();
@@ -51,6 +52,7 @@ export const showInPageAlert = (message: string, title = 'Notice'): void => {
 export const showInPageConfirm = (
   message: string,
   title = 'Please Confirm',
+  confirmLabel?: string,
 ): Promise<boolean> => {
   const id = createDialogID();
   return new Promise<boolean>((resolve) => {
@@ -60,6 +62,7 @@ export const showInPageConfirm = (
       kind: 'confirm',
       title,
       message,
+      ...(confirmLabel ? { confirmLabel } : {}),
     });
   });
 };

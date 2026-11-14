@@ -12,7 +12,10 @@ const Popover = styled.div`
   border-radius: 8px;
   box-shadow: 0 12px 28px rgba(5, 18, 34, 0.24);
   padding: 10px;
+  box-sizing: border-box;
   min-width: 200px;
+  max-width: min(320px, calc(100vw - 16px));
+  overflow-wrap: anywhere;
   font-size: 13px;
 `;
 
@@ -105,7 +108,10 @@ export const ConfirmPopover = ({
       ref={ref}
       style={{
         top: anchorRect.bottom + 4,
-        left: Math.max(8, anchorRect.left - 120),
+        left: Math.min(
+          Math.max(8, anchorRect.left - 120),
+          window.innerWidth - Math.min(320, window.innerWidth - 16) - 8,
+        ),
       }}
     >
       <div>{message}</div>

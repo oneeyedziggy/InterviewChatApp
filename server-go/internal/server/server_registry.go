@@ -61,6 +61,7 @@ type ServerManager struct {
 const serverCreationCapabilityTTL = 10 * time.Minute
 
 type creationCapability struct {
+	UsernameNamespace string
 	PublicKey       string
 	PrivateKey      string
 	TenantPublicKey string
@@ -72,24 +73,16 @@ func (sm *ServerManager) registerFirstUser(tenant *Tenant, userID, usernameHash,
 		return "", fmt.Errorf("invalid first-user registration")
 	}
 	cs := tenant.ChatServer
-	now := time.Now().UTC().UnixMilli()
-	cs.mu.Lock()
-	cs.userPubKeys[userID] = publicKey
-	cs.userPubKeysUpdatedAt[userID] = now
-	if cs.userJoinedAt == nil {
-		cs.userJoinedAt = make(map[string]int64)
-	}
-	cs.userJoinedAt[userID] = now / 1000
-	cs.usernameHashes[usernameHash] = userID
-	cs.usernameCiphertexts[userID] = usernameCiphertext
-	cs.userDirectoryUpdatedAt[userID] = now
-	messages, rooms, users, keys := cs.snapshotStateForSaveLocked()
-	cs.mu.Unlock()
-	if err := cs.saveState(messages, rooms, users, keys); err != nil {
+	cs.registrationMu.Lock()
+	defer cs.registrationMu.Unlock()
+	claim,existing,err := cs.store.RegisterUsername(Registration{UsernameClaim:UsernameClaim{UserID:userID,UsernameHash:usernameHash,UsernameCiphertext:usernameCiphertext,UsernamePolicyVersion:1},PublicKey:publicKey})
+	if err != nil {
 		return "", fmt.Errorf("persist first user: %w", err)
 	}
-	sessionID := generateSalt()
-	cs.sessionCache.Set(sessionID, userID)
+	if existing { return "",ErrIdentityConflict }
+	cs.publishUsernameClaim(claim,publicKey)
+	sessionID, err := cs.issueAuthSession(userID)
+	if err != nil { return "", err }
 	cs.setUser(userID, sessionID)
 	log.Printf("[registerFirstUser] ✓ First user registered: %s (sessionId=%s, tenant=%s)", userID, sessionIDPreview(sessionID), tenant.ID)
 	return sessionID, nil
@@ -148,6 +141,7 @@ func (sm *ServerManager) issueCreationCapability(publicKey string) (string, int6
 	capability, _ := generateInviteCode()
 	expiresAt := time.Now().Add(serverCreationCapabilityTTL)
 	sm.capabilities[hashCreationCapability(capability)] = creationCapability{
+		UsernameNamespace: uuid.NewString(),
 		PublicKey:       publicKey,
 		PrivateKey:      privateKey,
 		TenantPublicKey: tenantPublicKey,
@@ -207,7 +201,7 @@ func (sm *ServerManager) createTenantWithCapability(capability creationCapabilit
 		delete(sm.entries, id)
 		return nil, err
 	}
-	tenant := sm.buildTenantWithKeysLocked(entry, ring, capability.TenantPublicKey)
+	tenant := sm.buildTenantWithKeysLocked(entry, ring, capability.TenantPublicKey, capability.UsernameNamespace)
 	sm.tenants[id] = tenant
 	return tenant, nil
 }
@@ -283,6 +277,7 @@ func (sm *ServerManager) saveRegistryLocked() error {
 func (sm *ServerManager) buildTenantLocked(entry registryEntry) (*Tenant, error) {
 	chatServer := NewChatServer(entry.DBPath)
 	chatServer.alias = entry.Alias
+	chatServer.serverID = entry.ID
 	ws := wsrt.NewServer(nil)
 	chatServer.SetupSocketHandlers(ws)
 
@@ -292,9 +287,10 @@ func (sm *ServerManager) buildTenantLocked(entry registryEntry) (*Tenant, error)
 	return tenant, nil
 }
 
-func (sm *ServerManager) buildTenantWithKeysLocked(entry registryEntry, keyRing *crypto.KeyRing, publicKey string) *Tenant {
-	chatServer := newChatServer(entry.DBPath, keyRing, publicKey)
+func (sm *ServerManager) buildTenantWithKeysLocked(entry registryEntry, keyRing *crypto.KeyRing, publicKey string, namespace ...string) *Tenant {
+	chatServer := newChatServer(entry.DBPath, keyRing, publicKey, namespace...)
 	chatServer.alias = entry.Alias
+	chatServer.serverID = entry.ID
 	ws := wsrt.NewServer(nil)
 	chatServer.SetupSocketHandlers(ws)
 	return &Tenant{ID: entry.ID, Alias: entry.Alias, ChatServer: chatServer, WS: ws, initialized: true}

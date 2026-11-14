@@ -58,6 +58,8 @@ const loadRuntime = async () => {
     actions,
     dm,
     hashing,
+    transport,
+    requestAuth,
   ] = await Promise.all([
     import('./handlers/context'),
     import('../identityMap'),
@@ -69,6 +71,8 @@ const loadRuntime = async () => {
     import('../homeActions'),
     import('../dmRooms'),
     import('../crypto/sha256'),
+    import('../authenticatedTransport'),
+    import('../requestAuth'),
   ]);
   return {
     context,
@@ -82,6 +86,8 @@ const loadRuntime = async () => {
     actions,
     dm,
     hashing,
+    transport,
+    requestAuth,
   };
 };
 
@@ -248,29 +254,21 @@ const verifyMutation = async (
   event: string,
   payload: Payload,
 ) => {
-  const auth = payload.auth;
-  expect(auth).toMatchObject({
-    event,
-    userId: client.keys.userId,
-    sessionId: client.keys.sessionId,
-    version: 'v1',
+  activate(client);
+  const auth = await client.runtime.transport.signTransportRequest({
+    url: 'http://localhost/ws/',
+    purpose: `ws:${event}`,
+    payload,
+    keys: client.keys,
   });
-  const claims = Object.keys(auth.claims)
-    .sort()
-    .map(
-      (key) =>
-        `${key}=${Buffer.from(auth.claims[key], 'utf8').toString('base64url')}`,
-    )
-    .join('&');
-  const text = [
-    auth.version,
-    auth.event,
-    auth.userId,
-    auth.sessionId,
-    String(auth.timestamp),
-    auth.nonce,
-    claims,
-  ].join('|');
+  payload.auth = auth;
+  expect(auth).toMatchObject({
+    purpose: `ws:${event}`,
+    userId: client.keys.userId,
+    session: client.keys.sessionId,
+    version: 'auth-request:v2',
+  });
+  const text = await client.runtime.requestAuth.requestSigningInput(auth);
   expect(
     await client.runtime.gpg.verifyDetachedTextSignature(
       text,
@@ -393,10 +391,28 @@ describe('two-user plaintext through real client socket handlers', () => {
     vi.stubGlobal(
       'window',
       Object.assign(browser, {
-        location: { origin: 'http://localhost', search: '', pathname: '/' },
+        location: {
+          href: 'http://localhost/',
+          origin: 'http://localhost',
+          search: '',
+          pathname: '/',
+        },
         setTimeout,
         clearTimeout,
       }),
+    );
+    vi.stubGlobal('navigator', {
+      locks: {
+        request: (_name: string, callback: () => unknown) =>
+          Promise.resolve(callback()),
+      },
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        json: async () => ({ serverId: 'default' }),
+      })),
     );
     vi.stubGlobal('alert', vi.fn());
     vi.spyOn(console, 'log').mockImplementation(() => {});

@@ -1,3 +1,5 @@
+import { runAuthOperation, type AuthOperationOutcome } from './authOperation';
+
 export type WebSocketConnectOptions = {
   path?: string;
   reconnection?: boolean;
@@ -42,6 +44,16 @@ class WebSocketClient implements Socket {
   private reconnectAttempts = 0;
   private readonly pending: WireEnvelope[] = [];
   private incomingMessages: Promise<void> = Promise.resolve();
+  private outgoingMessages: Promise<void> = Promise.resolve();
+  private readonly operationWaiters = new Map<
+    string,
+    {
+      sequence: number;
+      resolve: (outcome: AuthOperationOutcome) => void;
+      reject: (error: Error) => void;
+      timer: number;
+    }
+  >();
 
   constructor(
     private readonly baseUrl: string,
@@ -74,7 +86,67 @@ class WebSocketClient implements Socket {
   }
 
   public emit(event: string, payload?: unknown): void {
+    if (event.startsWith('client')) {
+      this.outgoingMessages = this.outgoingMessages
+        .then(async () => {
+          const { signTransportRequest } =
+            await import('./authenticatedTransport');
+          const target = this.toWebSocketUrl(
+            this.baseUrl,
+            this.options.path || '/ws/',
+          );
+          const httpTarget = target
+            .replace(/^ws:/, 'http:')
+            .replace(/^wss:/, 'https:');
+          const data =
+            payload && typeof payload === 'object'
+              ? (payload as Record<string, unknown>)
+              : {};
+          await runAuthOperation(async (operationId) => {
+            if (this.manuallyClosed)
+              throw new DOMException('Socket closed', 'AbortError');
+            const auth = await signTransportRequest({
+              url: httpTarget,
+              purpose: `ws:${event}`,
+              payload: data,
+              operationId,
+            });
+            const message = { event, payload: { auth } };
+            const outcome = await new Promise<AuthOperationOutcome>(
+              (resolve, reject) => {
+                const timer = window.setTimeout(() => {
+                  this.operationWaiters.delete(operationId);
+                  const index = this.pending.indexOf(message);
+                  if (index >= 0) this.pending.splice(index, 1);
+                  reject(
+                    new Error(
+                      'Authenticated request acknowledgement timed out.',
+                    ),
+                  );
+                }, 10_000);
+                this.operationWaiters.set(operationId, {
+                  sequence: auth.sequence,
+                  resolve,
+                  reject,
+                  timer,
+                });
+                this.send(message);
+              },
+            );
+            return { value: outcome, outcome };
+          });
+        })
+        .catch((error) => {
+          if (!(error instanceof DOMException && error.name === 'AbortError'))
+            this.emitLocal('error', error);
+        });
+      return;
+    }
     const message: WireEnvelope = { event, payload };
+    this.send(message);
+  }
+
+  private send(message: WireEnvelope): void {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
       this.pending.push(message);
       return;
@@ -84,6 +156,11 @@ class WebSocketClient implements Socket {
 
   public disconnect(): void {
     this.manuallyClosed = true;
+    for (const waiter of this.operationWaiters.values()) {
+      window.clearTimeout(waiter.timer);
+      waiter.reject(new DOMException('Socket closed', 'AbortError'));
+    }
+    this.operationWaiters.clear();
     if (this.ws) {
       this.ws.close();
       this.ws = undefined;
@@ -123,10 +200,6 @@ class WebSocketClient implements Socket {
         this.emitLocal('reconnect', this.reconnectAttempts);
       }
       this.reconnectAttempts = 0;
-
-      if (this.options.auth && Object.keys(this.options.auth).length > 0) {
-        ws.send(JSON.stringify({ event: 'auth', payload: this.options.auth }));
-      }
     };
 
     ws.onmessage = (message) => {
@@ -135,20 +208,42 @@ class WebSocketClient implements Socket {
         if (!parsed || typeof parsed.event !== 'string') {
           return;
         }
-        this.incomingMessages = this.incomingMessages.then(async () => {
-          if (this.ws !== ws || this.manuallyClosed) return;
-          if (parsed.event === 'connect') {
-            const maybeId =
-              parsed.payload && typeof parsed.payload === 'object'
-                ? (parsed.payload as { id?: unknown }).id
-                : undefined;
-            if (typeof maybeId === 'string' && maybeId.trim() !== '') {
-              this.id = maybeId;
+        this.incomingMessages = this.incomingMessages
+          .then(async () => {
+            if (this.ws !== ws || this.manuallyClosed) return;
+            if (parsed.event === 'connect') {
+              const maybeId =
+                parsed.payload && typeof parsed.payload === 'object'
+                  ? (parsed.payload as { id?: unknown }).id
+                  : undefined;
+              if (typeof maybeId === 'string' && maybeId.trim() !== '') {
+                this.id = maybeId;
+              }
             }
-          }
-          const handlers = Array.from(this.handlers.get(parsed.event) || []);
-          await Promise.all(handlers.map((handler) => handler(parsed.payload)));
-        }).catch((error) => this.emitLocal('error', error));
+            if (parsed.event === 'authOperationResult') {
+              const { verifyServerEventEnvelope } =
+                await import('./homeSocket/serverSignature');
+              if (
+                !(await verifyServerEventEnvelope(parsed.event, parsed.payload))
+              )
+                return;
+              const result = parsed.payload as AuthOperationOutcome & {
+                operationId: string;
+                sequence: number;
+              };
+              const waiter = this.operationWaiters.get(result.operationId);
+              if (waiter && waiter.sequence === result.sequence) {
+                window.clearTimeout(waiter.timer);
+                this.operationWaiters.delete(result.operationId);
+                waiter.resolve(result);
+              }
+            }
+            const handlers = Array.from(this.handlers.get(parsed.event) || []);
+            await Promise.all(
+              handlers.map((handler) => handler(parsed.payload)),
+            );
+          })
+          .catch((error) => this.emitLocal('error', error));
       } catch (error) {
         this.emitLocal('error', error);
       }

@@ -46,6 +46,21 @@ describe('InPageDialogHost', () => {
     await expect(confirmPromise!).resolves.toBe(true);
   });
 
+  it('queues failures and presents an explicit retry command', async () => {
+    const user = userEvent.setup();
+    render(<InPageDialogHost />);
+    let retry!: Promise<boolean>;
+    await act(async () => {
+      retry = showInPageConfirm('First failure', 'Request Failed', 'Retry');
+      showInPageAlert('Second failure');
+    });
+    expect(screen.getByText('First failure')).toBeInTheDocument();
+    expect(screen.queryByText('Second failure')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    await expect(retry).resolves.toBe(true);
+    expect(screen.getByText('Second failure')).toBeInTheDocument();
+  });
+
   it('restores window.alert with a custom in-page bridge', async () => {
     const originalAlert = window.alert;
     render(<InPageDialogHost />);

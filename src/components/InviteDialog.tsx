@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, ChevronRight, Copy } from 'lucide-react';
 import { apiPath, withBasePath } from '@/utils/appPaths';
+import { authenticatedFetch } from '../utils/authenticatedTransport';
 import { PrimaryButton } from './home/LayoutPrimitives';
 import { AppModal } from './AppModal';
 import { buildInviteUrl } from '../utils/inviteLinks';
@@ -168,7 +169,7 @@ export const InviteDialog = () => {
       const credentials = scope ? { scope } : await account(operation);
       if (!credentials) return;
       activeScope = credentials.scope;
-      const response = await fetch(operation.path);
+      const response = await authenticatedFetch(operation.path);
       if (!response.ok) throw new Error('Unable to load invites.');
       const data: unknown = await response.json();
       if (
@@ -232,7 +233,7 @@ export const InviteDialog = () => {
       const credentials = await account(operation);
       if (!credentials) return;
       scope = credentials.scope;
-      const response = await fetch(operation.path, {
+      const response = await authenticatedFetch(operation.path, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -309,7 +310,7 @@ export const InviteDialog = () => {
       const credentials = await account(operation);
       if (!credentials) return;
       scope = credentials.scope;
-      const response = await fetch(operation.revokePath, {
+      const response = await authenticatedFetch(operation.revokePath, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

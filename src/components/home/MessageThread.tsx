@@ -1,5 +1,13 @@
 import { createPortal } from 'react-dom';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type CSSProperties,
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { type MouseEvent } from 'react';
 import { VariableSizeList } from 'react-window';
 import { type Socket } from '../../utils/websocketClient';
@@ -20,9 +28,10 @@ import {
 import { mdStringToReact } from '../../utils/markdown';
 import {
   getCurrentUserId,
+  getUserDisplayLabel,
   getUsernameByUserId,
   requireRoomIdByName,
-  requireUserIdByUsername,
+  requireCurrentUserId as requireUserIdByUsername,
 } from '../../utils/identityMap';
 
 const IMPORTED_TRANSFER_MARKERS_KEY = 'imported_transfer_markers_v1';
@@ -104,6 +113,49 @@ const messageKey = (message: Message, index: number): string => {
 const expansionKey = (message: Message): string =>
   message.id || `ts:${message.timestamp}:u:${message.userId || 'unknown'}`;
 
+const MeasuredRow = ({
+  style,
+  index,
+  measureKey,
+  onMeasure,
+  children,
+}: {
+  style: CSSProperties;
+  index: number;
+  measureKey: string;
+  onMeasure: (index: number, key: string, height: number) => void;
+  children: ReactNode;
+}) => {
+  const contentRef = useRef<HTMLDivElement | null>(null);
+  const onMeasureRef = useRef(onMeasure);
+  onMeasureRef.current = onMeasure;
+
+  useLayoutEffect(() => {
+    const node = contentRef.current;
+    if (!node) return;
+    const report = () =>
+      onMeasureRef.current(
+        index,
+        measureKey,
+        Math.ceil(node.getBoundingClientRect().height),
+      );
+    report();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(report);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [index, measureKey]);
+
+  return (
+    <div style={style}>
+      {/* flow-root keeps the row's bottom margin inside the measured box */}
+      <div ref={contentRef} style={{ display: 'flow-root' }}>
+        {children}
+      </div>
+    </div>
+  );
+};
+
 const isUnreadableEncryptedMessage = (message: Message): boolean => {
   const hasEncryptedPayload =
     !!message.encryptedMessage ||
@@ -123,7 +175,7 @@ const resolveDisplayUsername = (message: Message): string => {
     return 'system';
   }
   if (message.userId) {
-    const mapped = getUsernameByUserId(message.userId);
+    const mapped = getUserDisplayLabel(message.userId);
     if (mapped) {
       return mapped;
     }
@@ -295,7 +347,7 @@ const MessageWithReplies = ({
   const messageDisplayUsername = resolveDisplayUsername(message);
   const isOwnNonSystemMessage =
     !!username &&
-    messageDisplayUsername === username &&
+    message.userId === getCurrentUserId() &&
     message.userId !== 'system';
   const isSystemMessage = message.userId === 'system';
   const currentUserId = getCurrentUserId();
@@ -393,7 +445,7 @@ const MessageWithReplies = ({
   const localTimestamp = new Date(message.timestamp * 1000).toLocaleString();
 
   const isBlockedAuthor =
-    !!blockedUsers && blockedUsers.includes(messageDisplayUsername);
+    !!blockedUsers && blockedUsers.includes(message.userId);
 
   const renderAuthorLine = () => (
     <span
@@ -820,7 +872,7 @@ const MessageWithReplies = ({
         <span
           style={{
             position: 'absolute',
-            right: indentLevel > 0 ? '-44px' : '-128px',
+            right: '4px',
             top: '4px',
             fontSize: '11px',
             color: 'var(--app-surface)',
@@ -1050,7 +1102,9 @@ const MessageWithReplies = ({
           </span>
         )}
 
-        <div style={{ flex: 1, minWidth: 0 }}>{renderMessageContent()}</div>
+        <div className="app-message-content" style={{ flex: 1, minWidth: 0 }}>
+          {renderMessageContent()}
+        </div>
 
         {userContextMenuAnchor &&
           onMessageUser &&
@@ -1070,7 +1124,7 @@ const MessageWithReplies = ({
               <ContextMenuItem
                 type="button"
                 onClick={() => {
-                  onMessageUser(messageDisplayUsername);
+                  onMessageUser(message.userId);
                   closeUserContextMenu();
                 }}
               >
@@ -1082,7 +1136,7 @@ const MessageWithReplies = ({
                 onClick={() => {
                   if (userContextMenuAnchor) {
                     setPendingSendKeyConfirm({
-                      user: messageDisplayUsername,
+                      user: message.userId,
                       anchor: userContextMenuAnchor,
                     });
                   }
@@ -1091,22 +1145,22 @@ const MessageWithReplies = ({
               >
                 Send private key
               </ContextMenuItem>
-              {messageDisplayUsername !== username && isBlockedAuthor ? (
+              {message.userId !== currentUserId && isBlockedAuthor ? (
                 <ContextMenuItem
                   type="button"
                   onClick={() => {
-                    onUnblockUser(messageDisplayUsername);
+                    onUnblockUser(message.userId);
                     closeUserContextMenu();
                   }}
                 >
                   Unblock
                 </ContextMenuItem>
-              ) : messageDisplayUsername !== username ? (
+              ) : message.userId !== currentUserId ? (
                 <ContextMenuItem
                   type="button"
                   $danger
                   onClick={() => {
-                    onBlockUser(messageDisplayUsername);
+                    onBlockUser(message.userId);
                     closeUserContextMenu();
                   }}
                 >
@@ -1118,7 +1172,7 @@ const MessageWithReplies = ({
           )}
 
         {pendingSendKeyConfirm &&
-          pendingSendKeyConfirm.user === messageDisplayUsername &&
+          pendingSendKeyConfirm.user === message.userId &&
           onSendPublicKeyToUser && (
             <ConfirmPopover
               message={`Send your private key bundle to ${messageDisplayUsername}?`}
@@ -1163,7 +1217,7 @@ const MessageWithReplies = ({
                       return;
                     }
                     const sent = await sendTransfer(
-                      messageDisplayUsername,
+                      message.userId,
                       transferPassword,
                     );
                     setIsSendingTransfer(false);
@@ -1471,6 +1525,18 @@ const MessageThreadCard = ({
   );
   const [expandedStorageKey, setExpandedStorageKey] = useState('');
   const shouldStickToBottomRef = useRef(true);
+  const measuredHeightsRef = useRef(new Map<string, number>());
+  const pendingResetIndexRef = useRef<number | null>(null);
+  const resetFrameRef = useRef<number | null>(null);
+
+  useEffect(
+    () => () => {
+      if (resetFrameRef.current !== null) {
+        window.cancelAnimationFrame(resetFrameRef.current);
+      }
+    },
+    [],
+  );
   const didInitializeReadMarkersRef = useRef(false);
   const messageCount = messages.length;
   const storageKey = `home_message_expansions_${username || 'anonymous'}_${encodeURIComponent(currentRoom)}`;
@@ -1672,7 +1738,30 @@ const MessageThreadCard = ({
   };
 
   const itemSize = (index: number) => {
-    return estimateMessageSize(messages[index]);
+    const message = messages[index];
+    return (
+      measuredHeightsRef.current.get(messageKey(message, index)) ??
+      estimateMessageSize(message)
+    );
+  };
+
+  const handleRowMeasured = (index: number, key: string, height: number) => {
+    if (measuredHeightsRef.current.get(key) === height) return;
+    measuredHeightsRef.current.set(key, height);
+    pendingResetIndexRef.current = Math.min(
+      pendingResetIndexRef.current ?? index,
+      index,
+    );
+    if (resetFrameRef.current !== null) return;
+    resetFrameRef.current = window.requestAnimationFrame(() => {
+      resetFrameRef.current = null;
+      const resetIndex = pendingResetIndexRef.current ?? 0;
+      pendingResetIndexRef.current = null;
+      listRef.current?.resetAfterIndex(resetIndex, true);
+      if (shouldStickToBottomRef.current) {
+        window.requestAnimationFrame(scrollToBottom);
+      }
+    });
   };
 
   return (
@@ -1703,7 +1792,12 @@ const MessageThreadCard = ({
           );
 
           return (
-            <div style={style}>
+            <MeasuredRow
+              style={style}
+              index={index}
+              measureKey={messageKey(message, index)}
+              onMeasure={handleRowMeasured}
+            >
               <MessageWithReplies
                 message={message}
                 allMessages={allMessages}
@@ -1762,7 +1856,7 @@ const MessageThreadCard = ({
                   toggleExpanded(expandedMessage, index)
                 }
               />
-            </div>
+            </MeasuredRow>
           );
         }}
       </VariableSizeList>

@@ -1,11 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  filterPubKeysForEncryption,
   getAllLocalUsers,
   importSharedAccountPackage,
   loadStoredKeyMetadataForUser,
   verifyDetachedTextSignature,
 } from './gpg';
 import { encryptPrivateKeyWithPassword } from './crypto/privateKeyEnvelope';
+import { storeIdentityDirectories } from './identityMap';
+import { collectEncryptionRecipients } from './homeSocket/identityDirectory';
+import { blockUser } from './userSettings';
 
 const openpgpMock = vi.hoisted(() => ({
   readKey: vi.fn(),
@@ -60,6 +64,45 @@ describe('shared account import', () => {
     expect(Object.values(localStorage)).not.toContain('sender-private-key');
     expect(fetchMock).not.toHaveBeenCalled();
   });
+});
+
+describe('blocked message recipients', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    storeIdentityDirectories({
+      currentUserId: 'user-a',
+      userDirectory: { 'user-a': 'alice', 'user-b': 'bob' },
+    });
+  });
+
+  it('excludes a blocked username when encryption keys are indexed by userId', () => {
+    const recipients = filterPubKeysForEncryption(
+      {
+        'user-a': { publicKey: 'alice-public-key' },
+        'user-b': { publicKey: 'bob-public-key' },
+      },
+      { blockedUsers: ['bob'] },
+    );
+
+    expect(recipients).toEqual({ 'user-a': 'alice-public-key' });
+  });
+
+  it('excludes the blocked account from directory-recipient collection locally', () => {
+    localStorage.setItem('gpg_username', 'alice');
+    localStorage.setItem(
+      'gpg_user_public_keys',
+      JSON.stringify({
+        'user-a': { publicKey: 'alice-public-key' },
+        'user-b': { publicKey: 'bob-public-key' },
+      }),
+    );
+    blockUser('bob');
+
+    expect(collectEncryptionRecipients()).toEqual({
+      'user-a': 'alice-public-key',
+    });
+  });
+
 });
 
 describe('server signature verification', () => {

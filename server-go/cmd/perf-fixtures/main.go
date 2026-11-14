@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -25,6 +26,7 @@ import (
 )
 
 type actor struct {
+	ServerID   string `json:"serverId"`
 	UserID     string `json:"userId"`
 	Username   string `json:"username"`
 	SessionID  string `json:"sessionId"`
@@ -42,10 +44,12 @@ type manifest struct {
 }
 
 type fixtureClient struct {
-	baseURL   *url.URL
-	serverID  string
-	http      *http.Client
-	serverKey string
+	baseURL           *url.URL
+	serverID          string
+	http              *http.Client
+	serverKey         string
+	usernameNamespace string
+	sequences         map[string]uint64
 }
 
 func main() {
@@ -122,7 +126,7 @@ func run(ctx context.Context, rawBaseURL, serverID string, actorCount int, outpu
 	}
 
 	result := manifest{
-		Version:   1,
+		Version:   2,
 		RunID:     strings.TrimSpace(os.Getenv("PERFORMANCE_RUN_ID")),
 		BaseURL:   parsedBaseURL.String(),
 		ServerID:  client.serverID,
@@ -200,6 +204,20 @@ func (client *fixtureClient) endpoint(path string) string {
 }
 
 func (client *fixtureClient) loadServerKey(ctx context.Context) error {
+	var status struct {
+		ServerID              string `json:"serverId"`
+		UsernameNamespace     string `json:"usernameNamespace"`
+		UsernamePolicyVersion int    `json:"usernamePolicyVersion"`
+	}
+	if err := client.requestJSON(ctx, http.MethodGet, "/api/server-status", nil, &status); err != nil {
+		return err
+	}
+	if status.ServerID == "" || status.UsernameNamespace == "" || status.UsernamePolicyVersion != 1 {
+		return fmt.Errorf("unsupported server identity or username policy")
+	}
+	client.serverID = status.ServerID
+	client.usernameNamespace = status.UsernameNamespace
+	client.sequences = make(map[string]uint64)
 	var response struct {
 		PublicKey string `json:"publicKey"`
 	}
@@ -231,13 +249,28 @@ func (client *fixtureClient) registerActor(ctx context.Context, index int, invit
 	if err != nil {
 		return actor{}, fmt.Errorf("encrypt username: %w", err)
 	}
-	usernameDigest := sha256.Sum256([]byte(username))
+	usernameInput, err := json.Marshal([]string{"username:v1", client.usernameNamespace, strings.ToLower(username)})
+	if err != nil {
+		return actor{}, err
+	}
+	usernameDigest := sha256.Sum256(usernameInput)
 	request := server.LoginRequest{
-		UserID:             uuid.NewString(),
-		UsernameHash:       hex.EncodeToString(usernameDigest[:]),
-		UsernameCiphertext: usernameCiphertext,
-		PublicKey:          public,
-		InviteCode:         inviteCode,
+		UserID:                uuid.NewString(),
+		UsernameHash:          hex.EncodeToString(usernameDigest[:]),
+		UsernameCiphertext:    usernameCiphertext,
+		PublicKey:             public,
+		InviteCode:            inviteCode,
+		UsernamePolicyVersion: 1,
+		Timestamp:             time.Now().UnixMilli(),
+		Nonce:                 uuid.NewString(),
+	}
+	proof, err := json.Marshal([]any{"username-register:v1", client.usernameNamespace, request.UserID, request.UsernameHash, request.UsernameCiphertext, request.Timestamp, request.Nonce})
+	if err != nil {
+		return actor{}, err
+	}
+	request.Signature, err = signFixtureText(privateKey, string(proof))
+	if err != nil {
+		return actor{}, err
 	}
 	var response server.LoginResponse
 	if err := client.requestJSON(ctx, http.MethodPost, "/api/login", request, &response); err != nil {
@@ -246,16 +279,20 @@ func (client *fixtureClient) registerActor(ctx context.Context, index int, invit
 	if response.Error != "" {
 		return actor{}, fmt.Errorf("registration rejected: %s", response.Error)
 	}
-	if response.SessionID == "" || response.UserID != request.UserID {
+	if len(strings.Split(response.SessionID, ".")) != 5 || response.UserID != request.UserID {
 		return actor{}, fmt.Errorf("registration returned incomplete identity")
 	}
-	return actor{UserID: request.UserID, Username: username, SessionID: response.SessionID, PublicKey: public, PrivateKey: privateKey}, nil
+	return actor{ServerID: client.serverID, UserID: request.UserID, Username: username, SessionID: response.SessionID, PublicKey: public, PrivateKey: privateKey}, nil
 }
 
 func (client *fixtureClient) createInvite(ctx context.Context, inviter actor) (string, error) {
 	request := server.CreateInviteRequest{UserID: inviter.UserID, SessionID: inviter.SessionID}
+	auth, err := client.signRequest(inviter, http.MethodPost, "/api/invites", request)
+	if err != nil {
+		return "", err
+	}
 	var response server.CreateInviteResponse
-	if err := client.requestJSON(ctx, http.MethodPost, "/api/invites", request, &response); err != nil {
+	if err := client.requestJSON(ctx, http.MethodPost, "/api/invites", map[string]any{"auth": auth}, &response); err != nil {
 		return "", err
 	}
 	if response.Error != "" || response.Code == "" {
@@ -321,4 +358,52 @@ func encryptForPublicKey(plaintext, armoredPublicKey string) (string, error) {
 		return "", err
 	}
 	return encrypted.GetArmored()
+}
+
+func signFixtureText(privateKey, input string) (string, error) {
+	key, err := crypto.NewKeyFromArmored(privateKey)
+	if err != nil {
+		return "", err
+	}
+	unlocked, err := key.Unlock([]byte(""))
+	if err != nil {
+		return "", err
+	}
+	keyRing, err := crypto.NewKeyRing(unlocked)
+	if err != nil {
+		return "", err
+	}
+	signature, err := keyRing.SignDetached(crypto.NewPlainMessageFromString(input))
+	if err != nil {
+		return "", err
+	}
+	return signature.GetArmored()
+}
+
+func (client *fixtureClient) signRequest(actor actor, method, path string, value any) (map[string]any, error) {
+	payload, err := json.Marshal(value)
+	if err != nil {
+		return nil, err
+	}
+	if client.sequences == nil {
+		client.sequences = make(map[string]uint64)
+	}
+	client.sequences[actor.SessionID]++
+	sequence := client.sequences[actor.SessionID]
+	endpoint, err := url.Parse(client.endpoint(path))
+	if err != nil {
+		return nil, err
+	}
+	purpose := "http:" + method + ":" + endpoint.RequestURI()
+	createdAt := time.Now().UnixMilli()
+	expiresAt := createdAt + 120000
+	operationID := uuid.NewString()
+	encode := func(value string) string { return base64.RawURLEncoding.EncodeToString([]byte(value)) }
+	digest := sha256.Sum256(payload)
+	input := strings.Join([]string{"auth-request:v2", encode(purpose), encode(client.serverID), encode(actor.UserID), encode(actor.SessionID), fmt.Sprint(createdAt), fmt.Sprint(expiresAt), fmt.Sprint(sequence), encode(operationID), hex.EncodeToString(digest[:])}, "|")
+	signature, err := signFixtureText(actor.PrivateKey, input)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"version": "auth-request:v2", "purpose": purpose, "tenant": client.serverID, "userId": actor.UserID, "session": actor.SessionID, "createdAt": createdAt, "expiresAt": expiresAt, "sequence": sequence, "operationId": operationID, "payload": string(payload), "signature": signature}, nil
 }

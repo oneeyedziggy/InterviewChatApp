@@ -27,6 +27,12 @@ vi.mock('../../utils/identityMap', () => ({
   requireUserIdByUsername: mocks.requireUserIdByUsername,
   getUsernameByUserId: vi.fn(),
   requireRoomIdByName: vi.fn(),
+  getCurrentUserId: () => localStorage.getItem('gpg_user_id') || undefined,
+  requireCurrentUserId: () => {
+    const id = localStorage.getItem('gpg_user_id');
+    if (!id) throw new Error('Missing authoritative account userId');
+    return id;
+  },
 }));
 vi.mock('../../utils/socketAuth', () => ({
   emitSignedMutation: mocks.emitSignedMutation,
@@ -52,6 +58,7 @@ describe('useHomePageActions makeNewRoom', () => {
 
   beforeEach(() => {
     vi.resetAllMocks();
+    localStorage.clear();
     socket = { connected: true, emit: vi.fn() };
     state = {
       username: 'alice',
@@ -59,6 +66,7 @@ describe('useHomePageActions makeNewRoom', () => {
       newRoomName: '  New Room  ',
       roomList: ['general'],
       blockedUsers: ['blocked-user'],
+      setBlockedUsersState: vi.fn(),
       getSocket: vi.fn(() => socket),
       setNewRoomName: vi.fn(),
     } as unknown as HomePageState;
@@ -78,6 +86,7 @@ describe('useHomePageActions makeNewRoom', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+    localStorage.clear();
   });
 
   const expectFailure = () => {
@@ -90,18 +99,23 @@ describe('useHomePageActions makeNewRoom', () => {
     expect(mocks.requireUserIdByUsername).not.toHaveBeenCalled();
   };
 
-  it.each(['absent', 'disconnected'])('reports an %s connection', async (kind) => {
-    if (kind === 'absent') {
-      state.getSocket = () => undefined;
-    } else {
-      socket.connected = false;
-    }
-    await useHomePageActions(state).makeNewRoom();
-    expectFailure();
-    expect(alertMock).toHaveBeenCalledWith(expect.stringMatching(/reconnect/i));
-    expect(mocks.loadKeysAsync).not.toHaveBeenCalled();
-    expect(mocks.emitSignedMutation).not.toHaveBeenCalled();
-  });
+  it.each(['absent', 'disconnected'])(
+    'reports an %s connection',
+    async (kind) => {
+      if (kind === 'absent') {
+        state.getSocket = () => undefined;
+      } else {
+        socket.connected = false;
+      }
+      await useHomePageActions(state).makeNewRoom();
+      expectFailure();
+      expect(alertMock).toHaveBeenCalledWith(
+        expect.stringMatching(/reconnect/i),
+      );
+      expect(mocks.loadKeysAsync).not.toHaveBeenCalled();
+      expect(mocks.emitSignedMutation).not.toHaveBeenCalled();
+    },
+  );
 
   it.each(['empty name', 'duplicate name', 'missing username'])(
     'reports %s without submitting',
@@ -129,7 +143,9 @@ describe('useHomePageActions makeNewRoom', () => {
       } else if (missing === 'privateKey' || missing === 'publicKey') {
         incompleteKeys[missing] = '';
       }
-      mocks.loadKeysAsync.mockResolvedValue(missing === 'keys' ? null : incompleteKeys);
+      mocks.loadKeysAsync.mockResolvedValue(
+        missing === 'keys' ? null : incompleteKeys,
+      );
       await useHomePageActions(state).makeNewRoom();
       expectFailure();
       expect(mocks.encryptForAllUsers).not.toHaveBeenCalled();
@@ -137,30 +153,43 @@ describe('useHomePageActions makeNewRoom', () => {
     },
   );
 
-  it.each(['key loading', 'identity lookup', 'public key loading', 'filtering', 'encryption', 'hashing', 'signing'])(
-    'catches thrown %s errors with generic feedback',
-    async (stage) => {
-      const actions = useHomePageActions(state);
-      const error = new Error('internal security details');
-      if (stage === 'key loading') mocks.loadKeysAsync.mockRejectedValue(error);
-      if (stage === 'identity lookup') {
-        mocks.loadKeysAsync.mockResolvedValue({ ...keys, userId: '' });
-        mocks.getUserIdByUsername.mockImplementation(() => { throw error; });
-      }
-      if (stage === 'public key loading') {
-        mocks.loadUserPublicKeyEntries.mockImplementation(() => { throw error; });
-      }
-      if (stage === 'filtering') {
-        mocks.filterPubKeysForEncryption.mockImplementation(() => { throw error; });
-      }
-      if (stage === 'encryption') mocks.encryptForAllUsers.mockRejectedValue(error);
-      if (stage === 'hashing') digestMock.mockRejectedValue(error);
-      if (stage === 'signing') mocks.emitSignedMutation.mockRejectedValue(error);
-      await expect(actions.makeNewRoom()).resolves.toBeUndefined();
-      expectFailure();
-      if (stage !== 'signing') expect(mocks.emitSignedMutation).not.toHaveBeenCalled();
-    },
-  );
+  it.each([
+    'key loading',
+    'identity lookup',
+    'public key loading',
+    'filtering',
+    'encryption',
+    'hashing',
+    'signing',
+  ])('catches thrown %s errors with generic feedback', async (stage) => {
+    const actions = useHomePageActions(state);
+    const error = new Error('internal security details');
+    if (stage === 'key loading') mocks.loadKeysAsync.mockRejectedValue(error);
+    if (stage === 'identity lookup') {
+      mocks.loadKeysAsync.mockResolvedValue({ ...keys, userId: '' });
+      mocks.getUserIdByUsername.mockImplementation(() => {
+        throw error;
+      });
+    }
+    if (stage === 'public key loading') {
+      mocks.loadUserPublicKeyEntries.mockImplementation(() => {
+        throw error;
+      });
+    }
+    if (stage === 'filtering') {
+      mocks.filterPubKeysForEncryption.mockImplementation(() => {
+        throw error;
+      });
+    }
+    if (stage === 'encryption')
+      mocks.encryptForAllUsers.mockRejectedValue(error);
+    if (stage === 'hashing') digestMock.mockRejectedValue(error);
+    if (stage === 'signing') mocks.emitSignedMutation.mockRejectedValue(error);
+    await expect(actions.makeNewRoom()).resolves.toBeUndefined();
+    expectFailure();
+    if (stage !== 'signing')
+      expect(mocks.emitSignedMutation).not.toHaveBeenCalled();
+  });
 
   it('preserves the draft if the connection drops during preparation', async () => {
     mocks.encryptForAllUsers.mockImplementation(async () => {
@@ -203,10 +232,17 @@ describe('useHomePageActions makeNewRoom', () => {
           roomDirectoryUpdatedAt: expect.any(String),
         },
       });
-      expect(mocks.encryptForAllUsers).toHaveBeenCalledWith('New Room', {}, keys.publicKey);
-      expect(mocks.filterPubKeysForEncryption).toHaveBeenCalledWith({}, {
-        blockedUsers: state.blockedUsers,
-      });
+      expect(mocks.encryptForAllUsers).toHaveBeenCalledWith(
+        'New Room',
+        {},
+        keys.publicKey,
+      );
+      expect(mocks.filterPubKeysForEncryption).toHaveBeenCalledWith(
+        {},
+        {
+          blockedUsers: state.blockedUsers,
+        },
+      );
       if (identity === 'authoritative') {
         expect(mocks.getUserIdByUsername).not.toHaveBeenCalled();
       }
@@ -215,4 +251,27 @@ describe('useHomePageActions makeNewRoom', () => {
       expect(alertMock).not.toHaveBeenCalled();
     },
   );
+
+  it('unblocks locally without sending block metadata to the server', () => {
+    localStorage.setItem('gpg_username', 'alice');
+    localStorage.setItem(
+      'gpg_user_public_keys',
+      JSON.stringify({
+        bob: {
+          publicKey: 'bob-public-key',
+          blocked: true,
+          blockedBy: ['alice'],
+          blockedAt: 123,
+        },
+      }),
+    );
+    state.blockedUsers = ['bob'];
+
+    useHomePageActions(state).handleUnblockUser('bob');
+
+    expect(state.setBlockedUsersState).toHaveBeenCalledWith([]);
+    expect(mocks.loadKeysAsync).not.toHaveBeenCalled();
+    expect(mocks.emitSignedMutation).not.toHaveBeenCalled();
+    expect(socket.emit).not.toHaveBeenCalled();
+  });
 });

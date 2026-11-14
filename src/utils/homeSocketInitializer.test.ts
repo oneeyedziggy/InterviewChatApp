@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('./websocketClient', () => ({ default: mocks.connect }));
 vi.mock('./gpg', () => ({
   ...mocks,
+  filterPubKeysForEncryption: vi.fn((keys: Record<string, string>) => keys),
   decryptJsonForCurrentUser: vi.fn(),
   verifyDetachedTextSignature: vi.fn(),
 }));
@@ -121,7 +122,11 @@ describe('home socket bootstrap', () => {
       SOCKET_EVENTS.CLIENT_REQUEST_INITIAL_DATA,
       expect.objectContaining({ userId: 'user-a', sessionId: 'session-a' }),
     );
-    expect(getUserIdByUsername('alice')).toBe('user-a');
+    // The scoped identity directory is ambiguity-safe: two userIds mapping to
+    // the same display name ('stale-id' seeded above and 'user-a' written by
+    // the connect handler) intentionally resolves to undefined rather than
+    // guessing. The bootstrap must rely on the authoritative stored userId.
+    expect(getUserIdByUsername('alice')).toBeUndefined();
     dispose();
   });
 

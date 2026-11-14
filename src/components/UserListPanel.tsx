@@ -9,6 +9,7 @@ import {
   closeOtherContextMenus,
 } from '../utils/contextMenuEvents';
 import { isUserBlocked } from '../utils/userSettings';
+import { getCurrentUserId, getUserDisplayLabel } from '../utils/identityMap';
 
 const MenuButton = styled.button`
   display: inline-flex;
@@ -53,7 +54,7 @@ const UserRow = styled.div<{
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border: 0;
+  border-style: none;
   border-radius: 5px;
   background-color: ${(p) =>
     p.$blocked ? '#f2f4f7' : p.$isSelf ? '#b8ccee' : '#e5edf9'};
@@ -123,7 +124,8 @@ const UserListEntry = ({
   const [menuAnchor, setMenuAnchor] = useState<DOMRect | null>(null);
   const [pending, setPending] = useState<PendingAction | null>(null);
 
-  const isSelf = user === currentUsername;
+  const isSelf = user === getCurrentUserId();
+  const label = getUserDisplayLabel(user);
 
   useEffect(() => {
     if (!menuAnchor) return;
@@ -153,13 +155,13 @@ const UserListEntry = ({
       $loggedIn={loggedIn}
       $blocked={!isSelf && blocked}
     >
-      <UserName>
-        {user} {!isSelf && blocked ? '⊘' : loggedIn ? '🟢' : '⚫'}
+      <UserName title={`${label} [${user}]`}>
+        {label} {!isSelf && blocked ? '⊘' : loggedIn ? '🟢' : '⚫'}
       </UserName>
       <MenuButton
         type="button"
-        aria-label={`Actions for ${user}`}
-        title={`Actions for ${user}`}
+        aria-label={`Actions for ${label}`}
+        title={`Actions for ${label} [${user}]`}
         onClick={(e: MouseEvent<HTMLButtonElement>) => {
           e.stopPropagation();
           const anchor = (
@@ -230,7 +232,7 @@ const UserListEntry = ({
         )}
       {pending?.type === 'block' && pending.user === user && (
         <ConfirmPopover
-          message={`Block ${user}? You will no longer see their messages or encrypt for them.`}
+          message={`Block ${label}? You will no longer see their messages or encrypt for them.`}
           confirmLabel="Block"
           variant="danger"
           anchorRect={pending.anchor}
@@ -243,7 +245,7 @@ const UserListEntry = ({
       )}
       {pending?.type === 'sendKey' && pending.user === user && (
         <ConfirmPopover
-          message={`Send your private key bundle to ${user}?`}
+          message={`Send your private key bundle to ${label}?`}
           confirmLabel="Send"
           variant="primary"
           anchorRect={pending.anchor}

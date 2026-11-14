@@ -22,9 +22,9 @@ describe('messages utils', () => {
     const message: Message = {
       id: '1',
       username: 'alice',
-      userId: 'alice-id',
-      roomId: 'general-id',
       content: 'plain text',
+      roomId: 'general',
+      userId: 'alice-id',
       timestamp: Date.now(),
     };
 
@@ -38,9 +38,9 @@ describe('messages utils', () => {
     const message: Message = {
       id: '2',
       username: 'alice',
-      userId: 'alice-id',
-      roomId: 'general-id',
       content: 'secret',
+      roomId: 'general',
+      userId: 'alice-id',
       timestamp: Date.now(),
     };
 
@@ -51,9 +51,9 @@ describe('messages utils', () => {
     const message: Message = {
       id: '3',
       username: 'alice',
-      userId: 'alice-id',
-      roomId: 'general-id',
       content: 'hidden',
+      roomId: 'general',
+      userId: 'alice-id',
       timestamp: Date.now(),
       encryptedFor: { viewer: 'ciphertext' },
     };
@@ -65,16 +65,12 @@ describe('messages utils', () => {
     const message: Message = {
       id: '4',
       username: 'alice',
-      userId: 'alice-id',
-      roomId: 'general-id',
       content: 'old',
+      roomId: 'general',
+      userId: 'alice-id',
       timestamp: Date.now(),
       versions: [
-        {
-          version: 2,
-          timestamp: Date.now(),
-          encryptedMessage: 'ciphertext',
-        },
+        { version: 1, timestamp: Date.now(), encryptedMessage: 'ciphertext' },
       ],
     };
 
@@ -85,9 +81,9 @@ describe('messages utils', () => {
     const message: Message = {
       id: '5',
       username: 'alice',
-      userId: 'alice-id',
-      roomId: 'general-id',
       content: 'hidden',
+      roomId: 'general',
+      userId: 'alice-id',
       timestamp: Date.now(),
       encryptedMessage: 'ciphertext',
     };
@@ -99,13 +95,13 @@ describe('messages utils', () => {
     const message: Message = {
       id: '6',
       username: 'alice',
-      userId: 'alice-id',
-      roomId: 'general-id',
       content: 'old',
+      roomId: 'general',
+      userId: 'alice-id',
       timestamp: Date.now(),
       versions: [
         {
-          version: 2,
+          version: 1,
           timestamp: Date.now(),
           encryptedFor: { viewer: 'ciphertext' },
         },
@@ -121,9 +117,9 @@ describe('messages utils', () => {
     const message: Message = {
       id: '6b',
       username: 'alice',
-      userId: 'alice-id',
-      roomId: 'general-id',
       content: 'plain text',
+      roomId: 'general',
+      userId: 'alice-id',
       timestamp: Date.now(),
     };
 
@@ -136,9 +132,9 @@ describe('messages utils', () => {
     const message: Message = {
       id: '6c',
       username: 'alice',
-      userId: 'alice-id',
-      roomId: 'general-id',
       content: 'hidden',
+      roomId: 'general',
+      userId: 'alice-id',
       timestamp: Date.now(),
       encryptedFor: { 'viewer-id': 'ciphertext' },
     };
@@ -152,9 +148,9 @@ describe('messages utils', () => {
     const message: Message = {
       id: '6d',
       username: 'alice',
-      userId: 'alice-id',
-      roomId: 'general-id',
       content: 'hidden',
+      roomId: 'general',
+      userId: 'alice-id',
       timestamp: Date.now(),
       encryptedMessage: 'ciphertext',
     };
@@ -167,12 +163,12 @@ describe('messages utils', () => {
       id: '7',
       username: 'alice',
       userId: 'alice-id',
-      roomId: 'general-id',
       content: 'old',
+      roomId: 'general',
       timestamp: Date.now(),
       versions: [
         {
-          version: 2,
+          version: 1,
           timestamp: Date.now(),
           encryptedFor: { other: 'ciphertext' },
         },
@@ -187,8 +183,8 @@ describe('messages utils', () => {
       id: '8',
       username: 'alice',
       userId: 'alice-id',
-      roomId: 'general-id',
       content: 'plain text',
+      roomId: 'general',
       timestamp: Date.now(),
     };
 
@@ -200,7 +196,7 @@ describe('messages utils', () => {
       id: '9',
       username: 'alice',
       content: 'blocked',
-      roomId: 'general-id',
+      roomId: 'general',
       timestamp: Date.now(),
       userId: 'system',
     };

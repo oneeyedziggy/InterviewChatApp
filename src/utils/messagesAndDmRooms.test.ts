@@ -12,6 +12,8 @@ vi.mock('./identityMap', () => ({
   getCurrentUserId: () => identityState.currentUserId,
   getUsernameByUserId: (userId: string) =>
     identityState.usernamesByUserId.get(userId),
+  getUserDisplayLabel: (userId: string) =>
+    identityState.usernamesByUserId.get(userId) ?? userId,
   getUserIdByUsername: (username: string) =>
     identityState.userIdsByUsername.get(username),
   getRoomNameByRoomId: (roomId: string) =>

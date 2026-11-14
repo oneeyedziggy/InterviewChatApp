@@ -15,59 +15,89 @@ type BrokerResponse = {
 };
 
 const BROKER_SW_PATH = '/private-key-broker-sw.js';
+// Browsers stop idle service workers after ~30s, discarding the in-memory keys.
+const KEEP_ALIVE_INTERVAL_MS = 20_000;
 
 let registrationPromise: Promise<ServiceWorkerRegistration | null> | null =
   null;
+let keepAliveTimer: number | null = null;
 
-const getBrokerServiceWorkerCandidates = ():  string[] => {
+const pingBroker = () => {
+  void getBrokerWorker().then((worker) => {
+    try {
+      worker?.postMessage({ cmd: 'ping' });
+    } catch {
+      // A missing worker just means there is nothing to keep alive.
+    }
+  });
+};
+
+const startKeepAlive = () => {
+  if (typeof window === 'undefined' || keepAliveTimer !== null) return;
+  keepAliveTimer = window.setInterval(pingBroker, KEEP_ALIVE_INTERVAL_MS);
+  // Reset the idle window right before a reload so the next page finds the key.
+  window.addEventListener('pagehide', pingBroker);
+  document.addEventListener('visibilitychange', pingBroker);
+};
+
+const stopKeepAlive = () => {
+  if (keepAliveTimer === null) return;
+  window.clearInterval(keepAliveTimer);
+  keepAliveTimer = null;
+  window.removeEventListener('pagehide', pingBroker);
+  document.removeEventListener('visibilitychange', pingBroker);
+};
+
+const getBrokerServiceWorkerCandidates = (): string[] => {
   const candidates = [withBasePath(BROKER_SW_PATH), BROKER_SW_PATH];
   return Array.from(new Set(candidates));
 };
 
-const formatRegistrationError = (error: unknown):  string => {
+const formatRegistrationError = (error: unknown): string => {
   if (error instanceof Error) {
     return `${error.name}: ${error.message}`;
   }
   return String(error);
 };
 
-const registerBrokerServiceWorker = async ():  Promise<ServiceWorkerRegistration | null> => {
-  if (
-    typeof window === 'undefined' ||
-    !('serviceWorker' in navigator) ||
-    !navigator.serviceWorker
-  ) {
-    return null;
-  }
-
-  if (!registrationPromise) {
-    registrationPromise = (async () => {
-      const errors: string[] = [];
-
-      for (const candidate of getBrokerServiceWorkerCandidates()) {
-        try {
-          const registration =
-            await navigator.serviceWorker.register(candidate);
-          return registration;
-        } catch (error) {
-          errors.push(`${candidate} -> ${formatRegistrationError(error)}`);
-        }
-      }
-
-      if (errors.length > 0) {
-        console.error(
-          '[KeyBroker] Failed to register service worker:',
-          errors.join(' | '),
-        );
-      }
+const registerBrokerServiceWorker =
+  async (): Promise<ServiceWorkerRegistration | null> => {
+    if (
+      typeof window === 'undefined' ||
+      !('serviceWorker' in navigator) ||
+      !navigator.serviceWorker
+    ) {
       return null;
-    })();
-  }
+    }
 
-  return registrationPromise;
-};
+    if (!registrationPromise) {
+      registrationPromise = (async () => {
+        const errors: string[] = [];
 
-const getBrokerWorker = async ():  Promise<ServiceWorker | null> => {
+        for (const candidate of getBrokerServiceWorkerCandidates()) {
+          try {
+            const registration =
+              await navigator.serviceWorker.register(candidate);
+            return registration;
+          } catch (error) {
+            errors.push(`${candidate} -> ${formatRegistrationError(error)}`);
+          }
+        }
+
+        if (errors.length > 0) {
+          console.error(
+            '[KeyBroker] Failed to register service worker:',
+            errors.join(' | '),
+          );
+        }
+        return null;
+      })();
+    }
+
+    return registrationPromise;
+  };
+
+const getBrokerWorker = async (): Promise<ServiceWorker | null> => {
   const registration = await registerBrokerServiceWorker();
   if (!registration) return null;
 
@@ -94,7 +124,8 @@ const getBrokerWorker = async ():  Promise<ServiceWorker | null> => {
 };
 
 const sendBrokerRequest = async (
-  request: BrokerRequest,):  Promise<BrokerResponse> => {
+  request: BrokerRequest,
+): Promise<BrokerResponse> => {
   const worker = await getBrokerWorker();
   if (!worker) {
     return { ok: false, error: 'Broker worker unavailable' };
@@ -134,29 +165,36 @@ const sendBrokerRequest = async (
 
 export const brokerSetPrivateKey = async (
   username: string,
-  privateKey: string,):  Promise<boolean> => {
+  privateKey: string,
+): Promise<boolean> => {
   const response = await sendBrokerRequest({
     cmd: 'set',
     username,
     privateKey,
   });
+  if (response.ok) startKeepAlive();
   return response.ok;
 };
 
 export const brokerGetPrivateKey = async (
-  username: string,):  Promise<string | null> => {
+  username: string,
+): Promise<string | null> => {
   const response = await sendBrokerRequest({ cmd: 'get', username });
   if (!response.ok) {
     return null;
   }
 
+  if (response.privateKey) startKeepAlive();
   return response.privateKey ?? null;
 };
 
-export const brokerClearPrivateKey = async (username: string):  Promise<void> => {
+export const brokerClearPrivateKey = async (
+  username: string,
+): Promise<void> => {
   await sendBrokerRequest({ cmd: 'clear', username });
 };
 
-export const brokerClearAllPrivateKeys = async ():  Promise<void> => {
+export const brokerClearAllPrivateKeys = async (): Promise<void> => {
+  stopKeepAlive();
   await sendBrokerRequest({ cmd: 'clearAll' });
 };

@@ -1,5 +1,6 @@
 import { loadFixtureManifest } from './lib/fixtures.js';
 import { connectionIteration, messageIteration } from './lib/workloads.js';
+import { authenticateActors } from './lib/protocol.js';
 
 const manifest = loadFixtureManifest(
   __ENV.FIXTURE_MANIFEST,
@@ -22,7 +23,10 @@ const definitions = {
     exec: 'connections',
     startVUs: 0,
     stages: [
-      { duration: __ENV.RAMP_DURATION || '10s', target: Math.min(actorLimit, Number(__ENV.VUS || 10)) },
+      {
+        duration: __ENV.RAMP_DURATION || '10s',
+        target: Math.min(actorLimit, Number(__ENV.VUS || 10)),
+      },
       { duration, target: Math.min(actorLimit, Number(__ENV.VUS || 10)) },
       { duration: __ENV.RAMP_DOWN_DURATION || '5s', target: 0 },
     ],
@@ -58,7 +62,10 @@ const definitions = {
     startRate: 1,
     timeUnit: '1s',
     stages: [
-      { duration: __ENV.SPIKE_RAMP_DURATION || '5s', target: Number(__ENV.SPIKE_RATE || 25) },
+      {
+        duration: __ENV.SPIKE_RAMP_DURATION || '5s',
+        target: Number(__ENV.SPIKE_RATE || 25),
+      },
       { duration: duration, target: Number(__ENV.SPIKE_RATE || 25) },
       { duration: __ENV.SPIKE_RAMP_DOWN_DURATION || '5s', target: 1 },
     ],
@@ -90,34 +97,50 @@ export const options = {
   },
 };
 
-export function connections() {
+export function setup() {
+  return authenticateActors(manifest);
+}
+
+export function connections(manifest) {
   connectionIteration(manifest, Number(__ENV.HOLD_MS || 1000));
 }
 
-export function messageWrite() {
-  messageIteration(manifest, { ciphertextBytes: Number(__ENV.CIPHERTEXT_BYTES || 256) });
+export function messageWrite(manifest) {
+  messageIteration(manifest, {
+    ciphertextBytes: Number(__ENV.CIPHERTEXT_BYTES || 256),
+  });
 }
 
-export function fanout() {
-  messageIteration(manifest, { duplicateWindowMs: Number(__ENV.FANOUT_WINDOW_MS || 250) });
+export function fanout(manifest) {
+  messageIteration(manifest, {
+    duplicateWindowMs: Number(__ENV.FANOUT_WINDOW_MS || 250),
+  });
 }
 
-export function mixed() {
+export function mixed(manifest) {
   if ((__ITER + __VU) % 4 === 0) {
     connectionIteration(manifest, Number(__ENV.HOLD_MS || 500));
     return;
   }
-  messageIteration(manifest, { ciphertextBytes: Number(__ENV.CIPHERTEXT_BYTES || 256) });
+  messageIteration(manifest, {
+    ciphertextBytes: Number(__ENV.CIPHERTEXT_BYTES || 256),
+  });
 }
 
-export function spike() {
-  messageIteration(manifest, { ciphertextBytes: Number(__ENV.CIPHERTEXT_BYTES || 256) });
+export function spike(manifest) {
+  messageIteration(manifest, {
+    ciphertextBytes: Number(__ENV.CIPHERTEXT_BYTES || 256),
+  });
 }
 
-export function soak() {
-  messageIteration(manifest, { ciphertextBytes: Number(__ENV.CIPHERTEXT_BYTES || 256) });
+export function soak(manifest) {
+  messageIteration(manifest, {
+    ciphertextBytes: Number(__ENV.CIPHERTEXT_BYTES || 256),
+  });
 }
 
-export function seed() {
-  messageIteration(manifest, { ciphertextBytes: Number(__ENV.CIPHERTEXT_BYTES || 256) });
+export function seed(manifest) {
+  messageIteration(manifest, {
+    ciphertextBytes: Number(__ENV.CIPHERTEXT_BYTES || 256),
+  });
 }

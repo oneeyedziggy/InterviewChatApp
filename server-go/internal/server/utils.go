@@ -29,6 +29,7 @@ type serverOutboundAuth struct {
 func shouldSignServerEvent(event string) bool {
 	switch event {
 	case EventInitialData,
+		authOperationResultEvent,
 		EventServerMessage,
 		EventServerVoteUpdate,
 		EventServerNewRoom,

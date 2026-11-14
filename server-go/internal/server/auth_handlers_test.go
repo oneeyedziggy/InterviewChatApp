@@ -1,0 +1,282 @@
+package server
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/ProtonMail/gopenpgp/v2/crypto"
+)
+
+func TestAuthLoginPublicChallengeWithoutServerPrivateKey(t *testing.T) {
+	store, err := NewSQLiteStore(filepath.Join(t.TempDir(), "auth.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	auth, err := newAuthStore(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := crypto.GenerateKey("account", "", "x25519", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	publicKey, err := key.GetArmoredPublicKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyRing, err := crypto.NewKeyRing(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := &ChatServer{auth: auth, serverID: "tenant", users: map[string]string{}, userPubKeys: map[string]string{"user": publicKey}}
+	login := func(request LoginRequest) (LoginResponse, int) {
+		t.Helper()
+		body, err := json.Marshal(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		recorder := httptest.NewRecorder()
+		server.handleLogin(recorder, httptest.NewRequest(http.MethodPost, "/api/login", bytes.NewReader(body)))
+		var response LoginResponse
+		if err := json.Unmarshal(recorder.Body.Bytes(), &response); err != nil {
+			t.Fatal(err)
+		}
+		return response, recorder.Code
+	}
+	challenge, status := login(LoginRequest{UserID: "user", PublicKey: publicKey})
+	if status != 200 || !strings.HasPrefix(challenge.Challenge, "auth-login:v2|") {
+		t.Fatalf("challenge: %+v (%d)", challenge, status)
+	}
+	detached, err := keyRing.SignDetached(crypto.NewPlainMessageFromString(challenge.Challenge))
+	if err != nil {
+		t.Fatal(err)
+	}
+	signature, err := detached.GetArmored()
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := LoginRequest{UserID: "user", Challenge: challenge.Challenge, Signature: signature}
+	response, status := login(request)
+	if status != 200 || response.SessionID == "" {
+		t.Fatalf("login: %+v (%d)", response, status)
+	}
+	retry, status := login(request)
+	if status != 200 || retry.SessionID != response.SessionID {
+		t.Fatal("login retry did not return original session")
+	}
+	if _, _, err := auth.validateSession(response.SessionID, "tenant", false); err != nil {
+		t.Fatal(err)
+	}
+	legacy, status := login(LoginRequest{UserID: "user", EncryptedUUID: "legacy-proof"})
+	if status != http.StatusUnauthorized || legacy.Code != "reauthentication_required" {
+		t.Fatalf("legacy proof accepted: %+v", legacy)
+	}
+
+	now := time.Now()
+	signed := signedAuthRequest{Version: "auth-request:v2", Tenant: "tenant", UserID: "user", Session: response.SessionID, CreatedAt: now.UnixMilli(), ExpiresAt: now.Add(time.Minute).UnixMilli(), Sequence: 1, OperationID: "operation-123456", Purpose: "http:POST:/api/auth?server=tenant", Payload: `{"sessionId":"untrusted-outer-session"}`}
+	sign := func(request signedAuthRequest) signedAuthRequest {
+		t.Helper()
+		detached, err := keyRing.SignDetached(crypto.NewPlainMessageFromString(request.signingInput()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		request.Signature, err = detached.GetArmored()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return request
+	}
+	signed = sign(signed)
+	encoded, err := json.Marshal(map[string]interface{}{"auth": signed, "sessionId": "outer-tampering"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	httpRequest := httptest.NewRequest(http.MethodPost, "/api/auth?server=tenant", bytes.NewReader(encoded))
+	if !server.authenticateHTTP(httptest.NewRecorder(), httpRequest) {
+		t.Fatal("valid HTTP signature rejected")
+	}
+	var payload map[string]interface{}
+	if err := json.NewDecoder(httpRequest.Body).Decode(&payload); err != nil {
+		t.Fatal(err)
+	}
+	if payload["sessionId"] != response.SessionID || payload["userId"] != "user" {
+		t.Fatal("HTTP used untrusted identity")
+	}
+	if server.authenticateHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/api/auth?server=tenant", bytes.NewReader(encoded))) {
+		t.Fatal("HTTP replay accepted")
+	}
+	if server.authenticateHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/api/invites", nil)) {
+		t.Fatal("unauthenticated invite listing accepted")
+	}
+
+	wire := newFakeServerSocket("socket")
+	server.serverKeyRing = keyRing
+	server.serverPublicKey = publicKey
+	socket := &authenticatedSocket{ServerSocket: wire, server: server}
+	called := 0
+	socket.OnEvent(EventClientRequestInitialData, func(data interface{}) {
+		called++
+		payload := data.(map[string]interface{})
+		if payload["userId"] != "user" || payload["sessionId"] != response.SessionID {
+			t.Fatal("socket used untrusted identity")
+		}
+		if _, ok := payload["auth"].(verifiedSocketAuth); !ok {
+			t.Fatal("socket did not pass verified auth")
+		}
+	})
+	signed.Sequence = 2
+	signed.Purpose = "ws:" + EventClientRequestInitialData
+	signed = sign(signed)
+	encoded, err = json.Marshal(map[string]interface{}{"auth": signed, "userId": "attacker"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wirePayload map[string]interface{}
+	if err := json.Unmarshal(encoded, &wirePayload); err != nil {
+		t.Fatal(err)
+	}
+	wire.invokeEvent(t, EventClientRequestInitialData, wirePayload)
+	wire.invokeEvent(t, EventClientRequestInitialData, wirePayload)
+	if called != 1 {
+		t.Fatalf("socket handler called %d times", called)
+	}
+	signed.Sequence = 3
+	signed = sign(signed)
+	encoded, err = json.Marshal(map[string]interface{}{"auth": signed})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(encoded, &wirePayload); err != nil {
+		t.Fatal(err)
+	}
+	server.auth, err = newAuthStore(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wire.invokeEvent(t, EventClientRequestInitialData, wirePayload)
+	if called != 1 {
+		t.Fatal("fresh-sequence retry repeated completed operation")
+	}
+	resultEvent, ok := wire.lastEmitFor(authOperationResultEvent)
+	if !ok || resultEvent.args[0].(map[string]interface{})["success"] != true {
+		t.Fatal("retry did not return completed operation outcome")
+	}
+	serverProof, ok := resultEvent.args[0].(map[string]interface{})["serverAuth"].(serverOutboundAuth)
+	if !ok || serverProof.Event != authOperationResultEvent {
+		t.Fatal("operation acknowledgement was not signed")
+	}
+	if err := verifyAuthSignature(publicKey, buildServerSigningInput(serverProof), serverProof.Signature, time.Now()); err != nil {
+		t.Fatal("invalid operation acknowledgement signature")
+	}
+}
+
+func TestAuthRoomCreationPersistsBeforeAcknowledgement(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "rooms.db")
+	key, err := crypto.GenerateKey("account", "", "x25519", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	publicKey, err := key.GetArmoredPublicKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyRing, err := crypto.NewKeyRing(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := newChatServer(path, keyRing, publicKey)
+	defer server.sessionCache.Close()
+	defer server.userCache.Close()
+	server.userPubKeys["user"] = publicKey
+	token, err := server.issueAuthSession("user")
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := signedAuthRequest{Version: "auth-request:v2", Tenant: server.serverID, UserID: "user", Session: token, Purpose: "ws:" + EventClientNewRoom, CreatedAt: time.Now().UnixMilli(), ExpiresAt: time.Now().Add(time.Minute).UnixMilli(), Sequence: 1, OperationID: "room-operation-123", Payload: `{"roomNameHash":"hash","roomNameCiphertext":"ciphertext","roomDirectoryUpdatedAt":1}`}
+	detached, err := keyRing.SignDetached(crypto.NewPlainMessageFromString(request.signingInput()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Signature, err = detached.GetArmored()
+	if err != nil {
+		t.Fatal(err)
+	}
+	wire := newFakeServerSocket("room-socket")
+	socket := &authenticatedSocket{ServerSocket: wire, server: server}
+	socket.OnEvent(EventClientNewRoom, func(data interface{}) { server.handleNewRoom(socket, data, nil) })
+	encoded, err := json.Marshal(map[string]interface{}{"auth": request})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var payload map[string]interface{}
+	if err := json.Unmarshal(encoded, &payload); err != nil {
+		t.Fatal(err)
+	}
+	wire.invokeEvent(t, EventClientNewRoom, payload)
+	roomID := server.roomNameHashes["hash"]
+	if roomID == "" {
+		t.Fatal("room creation failed")
+	}
+	if err := server.store.(*SQLiteStore).Close(); err != nil {
+		t.Fatal(err)
+	}
+	store, err := NewSQLiteStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	_, rooms, _, _, _, _, roomIDs, _, _, _, _, _, err := store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !contains(rooms, roomID) || roomIDs[roomID] != roomID {
+		t.Fatal("acknowledged room was not persisted")
+	}
+}
+
+type authFailingSaveStore struct{ StateStore }
+
+func (store authFailingSaveStore) SaveWithIdentity(Messages, []string, map[string]string, map[string]string, map[string]int64, map[string]string, map[string]string, map[string]string, map[string]string, map[string]string, map[string]int64, map[string]int64) error {
+	return errors.New("persistence unavailable")
+}
+
+func TestAuthDeletionDoesNotAcknowledgeFailedPersistence(t *testing.T) {
+	key, err := crypto.GenerateKey("account", "", "x25519", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	publicKey, err := key.GetArmoredPublicKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyRing, err := crypto.NewKeyRing(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := newChatServer(filepath.Join(t.TempDir(), "delete.db"), keyRing, publicKey)
+	defer server.auth.store.Close()
+	defer server.sessionCache.Close()
+	defer server.userCache.Close()
+	token, err := server.issueAuthSession("user")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server.store = authFailingSaveStore{StateStore: server.store}
+	body, err := json.Marshal(DeleteUserRequest{UserID: "user", SessionID: token})
+	if err != nil {
+		t.Fatal(err)
+	}
+	recorder := httptest.NewRecorder()
+	server.handleDeleteUser(recorder, httptest.NewRequest(http.MethodPost, "/api/delete-user", bytes.NewReader(body)))
+	if recorder.Code != 503 || !strings.Contains(recorder.Body.String(), "outcome_unknown") {
+		t.Fatalf("incorrect persistence acknowledgement: %d %s", recorder.Code, recorder.Body.String())
+	}
+}

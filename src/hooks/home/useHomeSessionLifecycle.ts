@@ -1,7 +1,11 @@
 import { useEffect, type Dispatch, type SetStateAction } from 'react';
 import { type Socket } from '../../utils/websocketClient';
 import { type Messages } from '../../types/types';
-import { restoreSession, revalidateSessionIfStale } from '../../utils/homeSession';
+import {
+  restoreSession,
+  revalidateSessionIfStale,
+} from '../../utils/homeSession';
+import { warmPrivateKeyBroker } from '../../utils/gpg';
 import { initializeHomeSocket } from '../../utils/homeSocketInitializer';
 import { getBlockedUsers } from '../../utils/userSettings';
 import { type JoinRequest } from '../../contexts/home/homePageTypes';
@@ -135,13 +139,18 @@ export const useHomeSessionLifecycle = ({
 
     const revalidateOnForeground = () => {
       if (cancelled || document.visibilityState !== 'visible') return;
+      void warmPrivateKeyBroker();
       void revalidateSessionIfStale({
         isCancelled: () => cancelled,
         initializeSession,
         onForceReauth,
       });
     };
+    const warmBeforePageHide = () => {
+      void warmPrivateKeyBroker();
+    };
     window.addEventListener('focus', revalidateOnForeground);
+    window.addEventListener('pagehide', warmBeforePageHide);
     document.addEventListener('visibilitychange', revalidateOnForeground);
     const handleServerNavigation = (event: Event) => {
       const handoff = (
@@ -202,6 +211,7 @@ export const useHomeSessionLifecycle = ({
       cancelled = true;
       window.removeEventListener('popstate', handleServerNavigation);
       window.removeEventListener('focus', revalidateOnForeground);
+      window.removeEventListener('pagehide', warmBeforePageHide);
       document.removeEventListener('visibilitychange', revalidateOnForeground);
     };
     // initializeSession intentionally omitted to preserve mount-only behavior

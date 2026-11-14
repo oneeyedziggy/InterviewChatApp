@@ -1,8 +1,12 @@
 ﻿'use client';
-import { useEffect, useState, useCallback, type SyntheticEvent } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { apiPath, withBasePath } from '@/utils/appPaths';
+import { authenticatedFetch } from '../utils/authenticatedTransport';
 import { Input } from '../components/Input';
-import { buildOpaqueUsernameEnvelope } from '../utils/gpg';
+import {
+  buildOpaqueUsernameEnvelope,
+  fetchUsernameNamespace,
+} from '../utils/gpg';
 import { styled } from 'styled-components';
 import { VALIDATION } from '../constants';
 import { AuthCard, PageShell } from '../components/layout/PageShell';
@@ -23,17 +27,19 @@ import {
   clearKeys,
   deleteUserKeys,
   fetchServerPublicKey,
-  decryptMessage,
-  verifyChallengeResponseWithKeyRefresh,
+  verifyPublicLoginChallenge,
+  signDetachedText,
   unlockStoredPrivateKeyForUser,
   updateStoredSessionForUser,
   type StoredKeys,
 } from '../utils/gpg';
 import {
+  createAccountUserId,
   requireUserIdByUsername,
   storeIdentityDirectories,
 } from '@/utils/identityMap';
 import PasswordVisibilityToggle from '@/components/PasswordVisibilityToggle';
+import { registrationSigningText } from '../utils/usernameIdentity';
 import { InviteInvalidNotice } from '../components/InviteInvalidNotice';
 import {
   loadServerMembershipsAsync,
@@ -112,12 +118,6 @@ const DeleteAccountDialogActionButton = styled.button<{ $danger?: boolean }>`
 `;
 
 const LoginPage = () => {
-  const inviteServerLabel =
-    typeof window === 'undefined'
-      ? ''
-      : new URLSearchParams(window.location.hash.slice(1))
-          .get('serverLabel')
-          ?.trim() || '';
   const [username, setUsername] = useState<string>('');
   const [selectedUser, setSelectedUser] = useState<string>('');
   const [localUsers, setLocalUsers] = useState<string[]>([]);
@@ -166,14 +166,11 @@ const LoginPage = () => {
 
   const membershipLabelFor = useCallback(
     (serverId: string) =>
-      inviteServerLabel ||
-      serverMemberships.find(
-        (membership) =>
-          membership.serverId === serverId || membership.alias === serverId,
-      )?.label ||
+      serverMemberships.find((membership) => membership.serverId === serverId)
+        ?.label ||
       serverAlias ||
       serverId,
-    [inviteServerLabel, serverAlias, serverMemberships],
+    [serverAlias, serverMemberships],
   );
 
   // Load local users (users with private keys) and check for auto-login on mount
@@ -456,6 +453,7 @@ const LoginPage = () => {
 
           keys = {
             username,
+            userId: createAccountUserId(),
             privateKey: keyPair.privateKey,
             publicKey: keyPair.publicKey,
             serverPublicKey: serverPubKey,
@@ -467,10 +465,10 @@ const LoginPage = () => {
         // - Send challenge if user exists and public key matches (for existing users)
         // - Register new user if user doesn't exist (for new users)
         // - Reject if user exists but public key doesn't match
-        const userId =
-          storedMetadata?.userId ||
-          keys.userId ||
-          requireUserIdByUsername(username);
+        const userId = keys.userId || storedMetadata?.userId;
+        if (!userId) {
+          throw new Error('Missing authoritative account userId');
+        }
 
         if (!registrationServerId) {
           await storeKeys(
@@ -486,13 +484,38 @@ const LoginPage = () => {
           return;
         }
 
+        if (!hasLocalKeys) {
+          await storeKeys({ ...keys, userId }, password);
+        }
+
+        const usernameNamespace =
+          await fetchUsernameNamespace(registrationServerId);
+        if (!usernameNamespace) {
+          setLoginError('This server did not provide a username policy.');
+          setIsLoading(false);
+          return;
+        }
         const opaqueIdentity = await buildOpaqueUsernameEnvelope(
           username,
-          keys.publicKey,
+          keys.serverPublicKey,
+          usernameNamespace,
         );
         const loginPath = withServerQuery(
           apiPath('/api/login'),
           registrationServerId,
+        );
+        const timestamp = Date.now();
+        const nonce = crypto.randomUUID();
+        const signature = await signDetachedText(
+          registrationSigningText(
+            usernameNamespace,
+            userId,
+            opaqueIdentity.usernameHash,
+            opaqueIdentity.usernameCiphertext,
+            timestamp,
+            nonce,
+          ),
+          keys.privateKey,
         );
         const loginResponse = await fetch(loginPath, {
           method: 'POST',
@@ -503,6 +526,10 @@ const LoginPage = () => {
             usernameCiphertext: opaqueIdentity.usernameCiphertext,
             publicKey: keys.publicKey,
             inviteCode,
+            usernamePolicyVersion: 1,
+            timestamp,
+            nonce,
+            signature,
           }),
         });
 
@@ -520,16 +547,10 @@ const LoginPage = () => {
             '[LoginPage] Received challenge, performing challenge-response',
           );
 
-          // Decrypt the challenge with our private key
-          const decryptedUUID = await decryptMessage(
-            loginData.challenge,
-            keys.privateKey,
-          );
-          console.log('[LoginPage] Decrypted UUID:', decryptedUUID);
-
-          const verifyData = await verifyChallengeResponseWithKeyRefresh({
+          const verifyData = await verifyPublicLoginChallenge({
             userId,
-            decryptedUUID,
+            challenge: loginData.challenge,
+            privateKey: keys.privateKey,
             serverPublicKey: keys.serverPublicKey,
           });
 
@@ -690,9 +711,16 @@ const LoginPage = () => {
 
       // Perform login to get session
       const userId = requireUserIdByUsername(usernameToDelete);
+      const usernameNamespace = await fetchUsernameNamespace();
+      if (!usernameNamespace) {
+        setLoginError('This server did not provide a username policy.');
+        setIsLoading(false);
+        return;
+      }
       const opaqueIdentity = await buildOpaqueUsernameEnvelope(
         usernameToDelete,
-        storedKeys.publicKey,
+        storedKeys.serverPublicKey,
+        usernameNamespace,
       );
       const loginResponse = await fetch(apiPath('/api/login'), {
         method: 'POST',
@@ -717,13 +745,10 @@ const LoginPage = () => {
 
       // Handle challenge-response if needed
       if (loginData.challenge) {
-        const decryptedUUID = await decryptMessage(
-          loginData.challenge,
-          storedKeys.privateKey,
-        );
-        const verifyData = await verifyChallengeResponseWithKeyRefresh({
+        const verifyData = await verifyPublicLoginChallenge({
           userId,
-          decryptedUUID,
+          challenge: loginData.challenge,
+          privateKey: storedKeys.privateKey,
           serverPublicKey: storedKeys.serverPublicKey,
         });
         if (verifyData.error || !verifyData.sessionId) {
@@ -743,14 +768,18 @@ const LoginPage = () => {
 
       // Now delete the user account
       console.log('[DeleteAccount] Deleting user account...');
-      const deleteResponse = await fetch(apiPath('/api/delete-user'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          userId,
-          sessionId: sessionId,
-        }),
-      });
+      const deleteResponse = await authenticatedFetch(
+        apiPath('/api/delete-user'),
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            userId,
+            sessionId: sessionId,
+          }),
+        },
+        { ...storedKeys, userId, sessionId },
+      );
 
       const deleteData = await deleteResponse.json();
 
@@ -934,7 +963,7 @@ const LoginPage = () => {
           open={isDeleteDialogOpen}
           aria-labelledby="delete-account-title"
           aria-describedby="delete-account-description"
-          onCancel={(event: SyntheticEvent<HTMLDialogElement>) => {
+          onCancel={(event: React.SyntheticEvent<HTMLDialogElement>) => {
             event.preventDefault();
             closeDeleteDialog();
           }}

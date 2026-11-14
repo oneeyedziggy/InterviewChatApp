@@ -63,6 +63,14 @@ export const HomeRightPanel = () => {
                 <ThemeToggleStretch compact />
               </div>
               <div>
+                <div
+                  style={{
+                    ...rightSidebarSectionTitleStyle,
+                    marginBottom: '5px',
+                  }}
+                >
+                  Invites
+                </div>
                 <InviteDialog />
               </div>
             </div>
@@ -148,7 +156,10 @@ export const HomeRightPanel = () => {
                     key={`${req.roomId}:${req.requestingUserId}`}
                     className="mb-2 rounded-md border border-app-border bg-amber-100 p-2"
                   >
-                    <div className="mb-2 text-xs text-app-fg">
+                    <div
+                      className="mb-2 text-xs text-app-fg"
+                      style={{ overflowWrap: 'anywhere' }}
+                    >
                       {req.requestingUser} would like to join
                     </div>
                     <div className="flex gap-2">
@@ -196,12 +207,12 @@ export const HomeRightPanel = () => {
             <div className="text-center text-[11px] font-semibold text-app-muted">
               Build: {BUILD_STAMP}
             </div>
-            <div className="flex justify-end">
+            <div className="mb-1 mt-3 flex justify-end">
               <a
                 href={withBasePath('/diagrams/')}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center rounded-md border border-app-border bg-app-surface px-[9px] py-[5px] text-[13px] font-semibold text-app-muted transition-colors duration-150 hover:bg-app-panel hover:text-app-fg"
+                className="inline-flex min-h-[36px] items-center rounded-md border border-app-border bg-app-surface px-[12px] py-[8px] text-[13px] font-semibold text-app-muted transition-colors duration-150 hover:bg-app-panel hover:text-app-fg"
               >
                 Architecture diagrams
               </a>

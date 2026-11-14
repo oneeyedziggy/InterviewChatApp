@@ -7,10 +7,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/ProtonMail/gopenpgp/v2/crypto"
@@ -22,23 +22,41 @@ func init() {
 }
 
 type Signer struct {
-	keyRings sync.Map
+	keyRings  sync.Map
+	sequences sync.Map
 }
 
-func (signer *Signer) Sign(privateKey, event, userID, sessionID string, claims map[string]interface{}) (map[string]interface{}, error) {
-	if strings.TrimSpace(event) == "" || strings.TrimSpace(userID) == "" || strings.TrimSpace(sessionID) == "" {
-		return nil, fmt.Errorf("event, userId, and sessionId are required")
+func (signer *Signer) Sign(privateKey, purpose, tenant, userID, sessionID, payload, operationID string) (map[string]interface{}, error) {
+	if strings.TrimSpace(purpose) == "" || tenant == "" || userID == "" || sessionID == "" {
+		return nil, fmt.Errorf("purpose, tenant, userId, and session are required")
 	}
-	normalizedClaims, err := normalizeClaims(claims)
+	var object map[string]interface{}
+	if len(payload) > 512*1024 || json.Unmarshal([]byte(payload), &object) != nil || object == nil {
+		return nil, fmt.Errorf("payload must be a JSON object no larger than 512 KiB")
+	}
+	if operationID == "" {
+		var err error
+		operationID, err = secureNonce()
+		if err != nil {
+			return nil, err
+		}
+	}
+	if len(operationID) < 16 || len(operationID) > 128 {
+		return nil, fmt.Errorf("invalid operation ID")
+	}
+	scope, err := json.Marshal([]string{tenant, userID, sessionID})
 	if err != nil {
 		return nil, err
 	}
-	nonce, err := secureNonce()
-	if err != nil {
-		return nil, fmt.Errorf("generate nonce: %w", err)
+	digest := sha256.Sum256(scope)
+	stored, _ := signer.sequences.LoadOrStore(digest, new(atomic.Uint64))
+	sequence := stored.(*atomic.Uint64).Add(1)
+	if sequence > 1<<53-1 {
+		return nil, fmt.Errorf("session sequence exhausted")
 	}
-	timestamp := time.Now().UnixMilli()
-	signingInput := buildSigningInput(event, userID, sessionID, timestamp, nonce, normalizedClaims)
+	createdAt := time.Now().UnixMilli()
+	expiresAt := createdAt + 120000
+	signingInput := buildSigningInput(purpose, tenant, userID, sessionID, createdAt, expiresAt, sequence, operationID, payload)
 	keyRing, err := signer.keyRing(privateKey)
 	if err != nil {
 		return nil, err
@@ -52,23 +70,37 @@ func (signer *Signer) Sign(privateKey, event, userID, sessionID string, claims m
 		return nil, fmt.Errorf("armor signature: %w", err)
 	}
 	return map[string]interface{}{
-		"version":   "v1",
-		"event":     event,
-		"userId":    userID,
-		"sessionId": sessionID,
-		"timestamp": timestamp,
-		"nonce":     nonce,
-		"claims":    normalizedClaims,
-		"signature": armoredSignature,
+		"version":     "auth-request:v2",
+		"purpose":     purpose,
+		"tenant":      tenant,
+		"userId":      userID,
+		"session":     sessionID,
+		"createdAt":   createdAt,
+		"expiresAt":   expiresAt,
+		"sequence":    sequence,
+		"operationId": operationID,
+		"payload":     payload,
+		"signature":   armoredSignature,
 	}, nil
 }
 
-func (signer *Signer) CanonicalInput(event, userID, sessionID string, timestamp int64, nonce string, claims map[string]interface{}) (string, error) {
-	normalizedClaims, err := normalizeClaims(claims)
+func (signer *Signer) CanonicalInput(purpose, tenant, userID, sessionID string, createdAt, expiresAt int64, sequence uint64, operationID, payload string) string {
+	return buildSigningInput(purpose, tenant, userID, sessionID, createdAt, expiresAt, sequence, operationID, payload)
+}
+
+func (signer *Signer) SignText(privateKey, input string) (string, error) {
+	if input == "" || len(input) > 16384 {
+		return "", fmt.Errorf("invalid signing input")
+	}
+	keyRing, err := signer.keyRing(privateKey)
 	if err != nil {
 		return "", err
 	}
-	return buildSigningInput(event, userID, sessionID, timestamp, nonce, normalizedClaims), nil
+	signature, err := keyRing.SignDetached(crypto.NewPlainMessageFromString(input))
+	if err != nil {
+		return "", err
+	}
+	return signature.GetArmored()
 }
 
 func (signer *Signer) keyRing(armoredPrivateKey string) (*crypto.KeyRing, error) {
@@ -96,64 +128,21 @@ func (signer *Signer) keyRing(armoredPrivateKey string) (*crypto.KeyRing, error)
 	return actual.(*crypto.KeyRing), nil
 }
 
-func normalizeClaims(claims map[string]interface{}) (map[string]string, error) {
-	normalized := make(map[string]string, len(claims))
-	for key, value := range claims {
-		normalizedValue, err := normalizeClaimValue(value)
-		if err != nil {
-			return nil, fmt.Errorf("normalize claim %q: %w", key, err)
-		}
-		normalized[key] = normalizedValue
-	}
-	return normalized, nil
-}
-
-func normalizeClaimValue(value interface{}) (string, error) {
-	switch typed := value.(type) {
-	case nil:
-		return "", nil
-	case string:
-		return typed, nil
-	case bool:
-		return strconv.FormatBool(typed), nil
-	case int:
-		return strconv.Itoa(typed), nil
-	case int64:
-		return strconv.FormatInt(typed, 10), nil
-	case float64:
-		return strconv.FormatFloat(typed, 'f', -1, 64), nil
-	default:
-		encoded, err := json.Marshal(typed)
-		if err != nil {
-			return "", err
-		}
-		return string(encoded), nil
-	}
-}
-
-func buildSigningInput(event, userID, sessionID string, timestamp int64, nonce string, claims map[string]string) string {
+func buildSigningInput(purpose, tenant, userID, sessionID string, createdAt, expiresAt int64, sequence uint64, operationID, payload string) string {
+	encode := func(value string) string { return base64.RawURLEncoding.EncodeToString([]byte(value)) }
+	digest := sha256.Sum256([]byte(payload))
 	return strings.Join([]string{
-		"v1",
-		event,
-		userID,
-		sessionID,
-		strconv.FormatInt(timestamp, 10),
-		nonce,
-		canonicalClaimsString(claims),
+		"auth-request:v2",
+		encode(purpose),
+		encode(tenant),
+		encode(userID),
+		encode(sessionID),
+		strconv.FormatInt(createdAt, 10),
+		strconv.FormatInt(expiresAt, 10),
+		strconv.FormatUint(sequence, 10),
+		encode(operationID),
+		hex.EncodeToString(digest[:]),
 	}, "|")
-}
-
-func canonicalClaimsString(claims map[string]string) string {
-	keys := make([]string, 0, len(claims))
-	for key := range claims {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	parts := make([]string, 0, len(keys))
-	for _, key := range keys {
-		parts = append(parts, key+"="+base64.RawURLEncoding.EncodeToString([]byte(claims[key])))
-	}
-	return strings.Join(parts, "&")
 }
 
 func secureNonce() (string, error) {

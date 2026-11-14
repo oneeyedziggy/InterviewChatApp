@@ -9,12 +9,17 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('message', (event) => {
+  const data = event.data || {};
+  // Pings only exist to reset the idle timer so the in-memory keys survive.
+  if (data.cmd === 'ping') {
+    return;
+  }
+
   const port = event.ports && event.ports[0];
   if (!port) {
     return;
   }
 
-  const data = event.data || {};
   const cmd = data.cmd;
   const username = typeof data.username === 'string' ? data.username : '';
 

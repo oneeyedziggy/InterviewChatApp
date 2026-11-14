@@ -1,23 +1,26 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   buildOpaqueUsernameEnvelope,
-  decryptMessage,
   fetchServerPublicKey,
   loadKeysAsync,
+  signDetachedText,
   updateStoredSessionForUser,
-  verifyChallengeResponseWithKeyRefresh,
+  verifyPublicLoginChallenge,
 } from './gpg';
 import { storeIdentityDirectories } from './identityMap';
 import { upsertServerMembership } from './serverRegistry';
 import { joinServerFromInvite } from './serverJoining';
+vi.mock('./authenticatedTransport', () => ({
+  authenticatedFetch: (url: string, init?: RequestInit) => fetch(url, init),
+}));
 
 vi.mock('./gpg', () => ({
   buildOpaqueUsernameEnvelope: vi.fn(),
-  decryptMessage: vi.fn(),
   fetchServerPublicKey: vi.fn(),
   loadKeysAsync: vi.fn(),
+  signDetachedText: vi.fn(),
   updateStoredSessionForUser: vi.fn(),
-  verifyChallengeResponseWithKeyRefresh: vi.fn(),
+  verifyPublicLoginChallenge: vi.fn(),
 }));
 
 vi.mock('./identityMap', () => ({
@@ -52,9 +55,11 @@ describe('joinServerFromInvite', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    fetchMock.mockReset();
     vi.stubGlobal('fetch', fetchMock);
     vi.mocked(loadKeysAsync).mockResolvedValue(keys);
     vi.mocked(fetchServerPublicKey).mockResolvedValue('target-server-key');
+    vi.mocked(signDetachedText).mockResolvedValue('registration-signature');
     vi.mocked(buildOpaqueUsernameEnvelope).mockResolvedValue({
       usernameHash: 'username-hash',
       usernameCiphertext: 'username-ciphertext',
@@ -66,7 +71,14 @@ describe('joinServerFromInvite', () => {
 
   it('registers with the invite on the target server and stores membership after success', async () => {
     fetchMock
-      .mockResolvedValueOnce(response({ alias: 'bright-field' }))
+      .mockResolvedValueOnce(
+        response({
+          alias: 'bright-field',
+          serverId: 'tenant-42',
+          usernameNamespace: 'tenant-namespace',
+          usernamePolicyVersion: 1,
+        }),
+      )
       .mockResolvedValueOnce(
         response({ sessionId: 'target-session', userId: 'user-1' }),
       );
@@ -106,10 +118,17 @@ describe('joinServerFromInvite', () => {
 
   it('completes an existing-account challenge against the explicit target server', async () => {
     fetchMock
-      .mockResolvedValueOnce(response({ alias: 'bright-field' }))
-      .mockResolvedValueOnce(response({ challenge: 'encrypted-challenge' }));
-    vi.mocked(decryptMessage).mockResolvedValue('challenge-uuid');
-    vi.mocked(verifyChallengeResponseWithKeyRefresh).mockResolvedValue({
+      .mockResolvedValueOnce(
+        response({
+          alias: 'bright-field',
+          serverId: 'tenant-42',
+          usernameNamespace: 'tenant-namespace',
+          usernamePolicyVersion: 1,
+        }),
+      )
+      .mockResolvedValueOnce(response({ challenge: 'public-scoped-challenge' }))
+      .mockResolvedValueOnce(response({ usernameHash: 'username-hash' }));
+    vi.mocked(verifyPublicLoginChallenge).mockResolvedValue({
       sessionId: 'verified-session',
       userId: 'user-1',
       serverPublicKey: 'target-server-key',
@@ -117,9 +136,10 @@ describe('joinServerFromInvite', () => {
 
     await joinServerFromInvite(invite);
 
-    expect(verifyChallengeResponseWithKeyRefresh).toHaveBeenCalledWith({
+    expect(verifyPublicLoginChallenge).toHaveBeenCalledWith({
       userId: 'user-1',
-      decryptedUUID: 'challenge-uuid',
+      challenge: 'public-scoped-challenge',
+      privateKey: 'unlocked-private-key',
       serverPublicKey: 'target-server-key',
       serverId: 'tenant-42',
     });
@@ -130,7 +150,14 @@ describe('joinServerFromInvite', () => {
 
   it('does not store a session or membership when the invite is rejected', async () => {
     fetchMock
-      .mockResolvedValueOnce(response({ alias: 'bright-field' }))
+      .mockResolvedValueOnce(
+        response({
+          alias: 'bright-field',
+          serverId: 'tenant-42',
+          usernameNamespace: 'tenant-namespace',
+          usernamePolicyVersion: 1,
+        }),
+      )
       .mockResolvedValueOnce(
         response({ error: 'This invite has expired.' }, false),
       );

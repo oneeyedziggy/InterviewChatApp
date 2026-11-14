@@ -21,6 +21,9 @@ const roomButton = (page: Page, name: string) =>
 
 type WireFrame = { event: string; payload?: Record<string, any> };
 
+const authenticatedPayload = (frame: WireFrame) =>
+  JSON.parse(frame.payload?.auth?.payload || '{}') as Record<string, any>;
+
 function observe(
   page: Page,
   label: string,
@@ -87,6 +90,7 @@ async function register(page: Page, url: string, username: string) {
   expect(response.ok(), JSON.stringify(result)).toBe(true);
   expect(result.error).toBeFalsy();
   expect(result.sessionId).toBeTruthy();
+  expect(result.sessionId.split('.')).toHaveLength(5);
   expect(result.userId).toBeTruthy();
   const key = await readKey({ armoredKey: request.publicKey });
   await expect(
@@ -405,7 +409,9 @@ test('independent users see plaintext room and canonical DM names, authors, and 
       const sentMessage = aliceSent
         .slice(sentBeforeDiagramsMessage)
         .find((frame) => frame.event === 'clientMessage');
-      expect(sentMessage?.payload?.roomId).toBe(authoritativeRoomId);
+      expect(sentMessage && authenticatedPayload(sentMessage).roomId).toBe(
+        authoritativeRoomId,
+      );
       expect(sentMessage?.payload?.auth?.userId).toBe(alice.id);
     });
     await openDm(alicePage, bobName);
@@ -419,20 +425,25 @@ test('independent users see plaintext room and canonical DM names, authors, and 
       expect(
         frames
           .filter((frame) => frame.event === 'clientMessage')
-          .map((frame) => frame.payload?.roomId),
+          .map((frame) => authenticatedPayload(frame).roomId),
       ).toContain(authoritativeRoomId);
       await expect
         .poll(() =>
           frames
             .filter((frame) => frame.event === 'clientMessage')
-            .map((frame) => frame.payload?.roomId),
+            .map((frame) => authenticatedPayload(frame).roomId),
         )
         .toContain(dmId);
       expect(
         frames
           .filter((frame) => frame.event === 'clientMessage')
-          .every((frame) => !!frame.payload?.auth),
+          .every((frame) => frame.payload?.auth?.version === 'auth-request:v2'),
       ).toBe(true);
+      const requests = frames.filter((frame) =>
+        frame.event.startsWith('client'),
+      );
+      const sequences = requests.map((frame) => frame.payload?.auth?.sequence);
+      expect(new Set(sequences).size).toBe(sequences.length);
     }
     for (const [page, peer] of [
       [alicePage, bobName],

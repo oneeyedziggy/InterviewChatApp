@@ -1,5 +1,7 @@
 import crypto from 'k6/crypto';
 import ws from 'k6/ws';
+import http from 'k6/http';
+import encoding from 'k6/encoding';
 import signedAuth from 'k6/x/signedauth';
 
 import { assertSafeTarget, parseTarget } from './fixtures.js';
@@ -14,12 +16,14 @@ export const events = Object.freeze({
   message: 'clientMessage',
   serverMessage: 'serverMessage',
   actionResult: 'serverActionResult',
+  operationResult: 'authOperationResult',
 });
 
 export function websocketURL(baseURL, serverId = '') {
   assertSafeTarget(baseURL);
   const parsed = parseTarget(baseURL);
-  const scheme = parsed.scheme === 'https' || parsed.scheme === 'wss' ? 'wss' : 'ws';
+  const scheme =
+    parsed.scheme === 'https' || parsed.scheme === 'wss' ? 'wss' : 'ws';
   const path = `${parsed.path.replace(/\/$/, '')}/ws/`;
   const query = serverId ? `?server=${encodeURIComponent(serverId)}` : '';
   return `${scheme}://${parsed.authority}${path}${query}`;
@@ -37,27 +41,99 @@ export function parseEnvelope(raw) {
   return envelope;
 }
 
-export function signedPayload(actor, event, payload, claims) {
+export function signedPayload(actor, event, payload, operationId = '') {
+  const signedBody = {
+    ...payload,
+    userId: actor.userId,
+    sessionId: actor.sessionId,
+  };
+  delete signedBody.auth;
   const auth = signedAuth.sign(
     actor.privateKey,
-    event,
+    `ws:${event}`,
+    actor.serverId,
     actor.userId,
     actor.sessionId,
-    claims,
+    JSON.stringify(signedBody),
+    operationId,
   );
-  return { ...payload, auth };
+  return { auth };
+}
+
+export function authenticateActors(manifest) {
+  assertSafeTarget(manifest.baseUrl);
+  const endpoint = `${manifest.baseUrl.replace(/\/$/, '')}/api/login?server=${encodeURIComponent(manifest.serverId)}`;
+  const params = { headers: { 'Content-Type': 'application/json' } };
+  const actors = manifest.actors.map((actor) => {
+    const issued = http.post(
+      endpoint,
+      JSON.stringify({ userId: actor.userId, publicKey: actor.publicKey }),
+      params,
+    );
+    if (issued.status !== 200)
+      throw new Error('Unable to issue fixture login challenge');
+    const challenge = issued.json('challenge');
+    const fields = typeof challenge === 'string' ? challenge.split('|') : [];
+    const now = Date.now();
+    if (
+      fields.length !== 7 ||
+      fields[0] !== 'auth-login:v2' ||
+      encoding.b64decode(fields[1], 'rawurl', 's') !== manifest.serverId ||
+      encoding.b64decode(fields[2], 'rawurl', 's') !== actor.userId ||
+      !Number.isSafeInteger(Number(fields[3])) ||
+      Number(fields[3]) <= 0 ||
+      !Number.isSafeInteger(Number(fields[4])) ||
+      Number(fields[4]) <= 0 ||
+      Number(fields[4]) > now + 30000 ||
+      !Number.isSafeInteger(Number(fields[5])) ||
+      Number(fields[5]) <= now ||
+      Number(fields[5]) <= Number(fields[4]) ||
+      Number(fields[5]) - Number(fields[4]) > 120000 ||
+      !/^[A-Za-z0-9_-]{43}$/.test(fields[6])
+    ) {
+      throw new Error('Invalid or mismatched fixture login challenge');
+    }
+    const signature = signedAuth.signText(actor.privateKey, challenge);
+    const verified = http.post(
+      endpoint,
+      JSON.stringify({ userId: actor.userId, challenge, signature }),
+      params,
+    );
+    if (verified.status !== 200)
+      throw new Error('Fixture login proof rejected');
+    const result = verified.json();
+    if (
+      result.userId !== actor.userId ||
+      typeof result.sessionId !== 'string' ||
+      result.sessionId.split('.').length !== 5
+    ) {
+      throw new Error('Fixture login did not return a bound JWE session');
+    }
+    return {
+      ...actor,
+      serverId: manifest.serverId,
+      sessionId: result.sessionId,
+    };
+  });
+  return { ...manifest, actors };
 }
 
 export function sendEvent(socket, event, payload) {
   socket.send(wireEnvelope(event, payload));
 }
 
-export function sendSignedEvent(socket, actor, event, payload, claims) {
-  sendEvent(socket, event, signedPayload(actor, event, payload, claims));
+export function sendSignedEvent(
+  socket,
+  actor,
+  event,
+  payload,
+  operationId = '',
+) {
+  sendEvent(socket, event, signedPayload(actor, event, payload, operationId));
 }
 
 export function requestInitialData(socket, actor) {
-  sendEvent(socket, events.requestInitialData, {
+  sendSignedEvent(socket, actor, events.requestInitialData, {
     userId: actor.userId,
     sessionId: actor.sessionId,
     defaultRoom: 'general',
@@ -72,23 +148,13 @@ export function createOpaqueRoom(socket, actor, roomName) {
   const timestamp = Date.now();
   const roomNameHash = crypto.sha256(roomName.trim().toLowerCase(), 'hex');
   const roomNameCiphertext = `perf-room-v1:${roomNameHash}`;
-  sendSignedEvent(
-    socket,
-    actor,
-    events.newRoom,
-    {
-      roomNameCiphertext,
-      roomNameHash,
-      roomDirectoryUpdatedAt: timestamp,
-      userId: actor.userId,
-      sessionId: actor.sessionId,
-    },
-    {
-      roomNameCiphertext,
-      roomNameHash,
-      roomDirectoryUpdatedAt: String(timestamp),
-    },
-  );
+  sendSignedEvent(socket, actor, events.newRoom, {
+    roomNameCiphertext,
+    roomNameHash,
+    roomDirectoryUpdatedAt: timestamp,
+    userId: actor.userId,
+    sessionId: actor.sessionId,
+  });
 }
 
 export function authoritativeRoomIDs(payload) {
@@ -100,18 +166,12 @@ export function authoritativeRoomIDs(payload) {
 }
 
 export function sendOpaqueMessage(socket, actor, roomId, ciphertext) {
-  sendSignedEvent(
-    socket,
-    actor,
-    events.message,
-    {
-      roomId,
-      encryptedMessage: ciphertext,
-      userId: actor.userId,
-      sessionId: actor.sessionId,
-    },
-    { roomId },
-  );
+  sendSignedEvent(socket, actor, events.message, {
+    roomId,
+    encryptedMessage: ciphertext,
+    userId: actor.userId,
+    sessionId: actor.sessionId,
+  });
 }
 
 export function connectActor(baseURL, serverId, handlers = {}, params = {}) {
@@ -123,6 +183,11 @@ export function connectActor(baseURL, serverId, handlers = {}, params = {}) {
         const envelope = parseEnvelope(raw);
         handlers.message?.(socket, envelope);
         handlers[envelope.event]?.(socket, envelope.payload, envelope);
+        const alias = Object.keys(events).find(
+          (name) => events[name] === envelope.event,
+        );
+        if (alias && alias !== envelope.event)
+          handlers[alias]?.(socket, envelope.payload, envelope);
       } catch (error) {
         handlers.error?.(socket, error);
       }

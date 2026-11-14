@@ -10,6 +10,19 @@ describe('identityMap', () => {
     vi.resetModules();
   });
 
+  it('allocates a random account UUID without using or changing the username directory', async () => {
+    const identityMap = await loadIdentityMap();
+
+    const firstId = identityMap.createAccountUserId();
+    const secondId = identityMap.createAccountUserId();
+
+    expect(firstId).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
+    );
+    expect(secondId).not.toBe(firstId);
+    expect(identityMap.getUserIdByUsername('firstUser')).toBeUndefined();
+  });
+
   afterEach(() => {
     localStorage.clear();
     vi.resetModules();
@@ -60,13 +73,16 @@ describe('identityMap', () => {
     expect(identityMap.getRoomNameByRoomId('room-a')).toBe('general');
   });
 
-  it('creates local mappings for missing required user ids and rejects missing room ids', async () => {
+  it('never creates identities from missing or ambiguous names', async () => {
     const identityMap = await loadIdentityMap();
 
-    const userId = identityMap.requireUserIdByUsername('bob');
-
-    expect(userId).toMatch(/^user:/);
-    expect(identityMap.getUserIdByUsername('bob')).toBe(userId);
+    expect(() => identityMap.requireUserIdByUsername('bob')).toThrow();
+    expect(identityMap.getUserDirectorySnapshot()).toEqual({});
+    identityMap.storeIdentityDirectories({
+      userDirectory: { 'user-a': ' Alice ', 'user-b': 'ＡLICE' },
+    });
+    expect(identityMap.getUserIdByUsername('alice')).toBeUndefined();
+    expect(() => identityMap.requireUserIdByUsername('alice')).toThrow();
     expect(() => identityMap.requireRoomIdByName('lobby')).toThrow(
       'Missing roomId mapping for room: lobby',
     );

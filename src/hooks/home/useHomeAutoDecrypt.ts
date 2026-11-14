@@ -118,14 +118,6 @@ export const useHomeAutoDecrypt = ({
                     'content length:',
                     decrypted.length,
                   );
-                  console.log(
-                    '[AutoDecrypt] Decrypted content (first 200 chars):',
-                    decrypted.substring(0, 200),
-                  );
-                  console.log(
-                    '[AutoDecrypt] Decrypted content (full):',
-                    decrypted,
-                  );
                   return { room, timestamp: msg.timestamp, content: decrypted };
                 } catch (error) {
                   console.error(

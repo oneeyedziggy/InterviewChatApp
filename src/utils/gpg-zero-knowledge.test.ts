@@ -22,6 +22,8 @@ const generateKeyPair = async (name: string) =>
     userIDs: [{ name, email: `${name}@example.test` }],
   });
 
+const TEST_NAMESPACE = 'test-server-namespace';
+
 describe('zero-knowledge content encryption', () => {
   it('encrypts the username for the owner, not the server', async () => {
     const [owner, server] = await Promise.all([
@@ -32,6 +34,7 @@ describe('zero-knowledge content encryption', () => {
     const envelope = await buildOpaqueUsernameEnvelope(
       'private-owner-name',
       owner.publicKey,
+      TEST_NAMESPACE,
     );
 
     await expect(
@@ -147,8 +150,9 @@ describe('two independent users', () => {
 
   it('cannot decrypt until the peer is included in the recipients', async () => {
     const initial = await buildOpaqueUsernameEnvelope(
-      'Alice private username',
+      'AlicePrivateUsername',
       keys.alice.publicKey,
+      TEST_NAMESPACE,
     );
     await expect(
       decryptMessageForUser(initial.usernameCiphertext, keys.bob.privateKey, {

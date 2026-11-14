@@ -1,11 +1,13 @@
 import { apiPathForServer } from './appPaths';
+import { authenticatedFetch } from './authenticatedTransport';
 import {
   buildOpaqueUsernameEnvelope,
-  decryptMessage,
   fetchServerPublicKey,
   loadKeysAsync,
+  signDetachedText,
+  type StoredKeys,
   updateStoredSessionForUser,
-  verifyChallengeResponseWithKeyRefresh,
+  verifyPublicLoginChallenge,
 } from './gpg';
 import { storeIdentityDirectories } from './identityMap';
 import {
@@ -13,6 +15,12 @@ import {
   type ServerMembership,
 } from './serverRegistry';
 import type { ParsedInviteLink } from './inviteLinks';
+import {
+  normalizeUsername,
+  parseUsernameContext,
+  registrationSigningText,
+  UsernameClaimError,
+} from './usernameIdentity';
 
 export type JoinedServer = {
   membership: ServerMembership;
@@ -22,8 +30,10 @@ export type JoinedServer = {
 
 export const joinServerFromInvite = async (
   invite: ParsedInviteLink,
+  selectedUsername?: string,
+  accountKeys?: StoredKeys,
 ): Promise<JoinedServer> => {
-  const keys = await loadKeysAsync();
+  const keys = accountKeys || (await loadKeysAsync());
   if (!keys?.username || !keys.userId || !keys.privateKey || !keys.publicKey) {
     throw new Error('Unlock your account before joining a server.');
   }
@@ -35,16 +45,29 @@ export const joinServerFromInvite = async (
   if (!statusResponse.ok) {
     throw new Error('Unable to reach the server in this invite.');
   }
-  const status = (await statusResponse.json()) as {
-    alias?: string;
-  };
+  const status = parseUsernameContext(await statusResponse.json());
+  const displayName = normalizeUsername(selectedUsername ?? keys.username);
 
   const opaqueIdentity = await buildOpaqueUsernameEnvelope(
-    keys.username,
+    displayName,
     keys.publicKey,
+    status.usernameNamespace,
+  );
+  const timestamp = Date.now();
+  const nonce = crypto.randomUUID();
+  const signature = await signDetachedText(
+    registrationSigningText(
+      status.usernameNamespace,
+      keys.userId,
+      opaqueIdentity.usernameHash,
+      opaqueIdentity.usernameCiphertext,
+      timestamp,
+      nonce,
+    ),
+    keys.privateKey,
   );
   const registrationResponse = await fetch(
-    apiPathForServer('/api/login', invite.serverId),
+    apiPathForServer('/api/login', status.serverId),
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -54,6 +77,10 @@ export const joinServerFromInvite = async (
         usernameCiphertext: opaqueIdentity.usernameCiphertext,
         publicKey: keys.publicKey,
         inviteCode: invite.inviteCode,
+        usernamePolicyVersion: 1,
+        timestamp,
+        nonce,
+        signature,
       }),
     },
   );
@@ -62,9 +89,13 @@ export const joinServerFromInvite = async (
     sessionId?: string;
     userId?: string;
     error?: string;
+    code?: string;
   };
   if (!registrationResponse.ok || loginData.error) {
-    throw new Error(loginData.error || 'Unable to join this server.');
+    throw new UsernameClaimError(
+      loginData.code || '',
+      loginData.error || 'Unable to join this server.',
+    );
   }
 
   let sessionId = loginData.sessionId;
@@ -72,15 +103,12 @@ export const joinServerFromInvite = async (
   let authenticatedServerPublicKey = serverPublicKey;
 
   if (loginData.challenge) {
-    const decryptedUUID = await decryptMessage(
-      loginData.challenge,
-      keys.privateKey,
-    );
-    const verified = await verifyChallengeResponseWithKeyRefresh({
+    const verified = await verifyPublicLoginChallenge({
       userId: keys.userId,
-      decryptedUUID,
+      challenge: loginData.challenge,
+      privateKey: keys.privateKey,
       serverPublicKey,
-      serverId: invite.serverId,
+      serverId: status.serverId,
     });
     if (verified.error || !verified.sessionId) {
       throw new Error(verified.error || 'Unable to verify your account.');
@@ -88,6 +116,26 @@ export const joinServerFromInvite = async (
     sessionId = verified.sessionId;
     userId = verified.userId || keys.userId;
     authenticatedServerPublicKey = verified.serverPublicKey;
+    const claimResponse = await authenticatedFetch(
+      apiPathForServer('/api/username-claim', status.serverId),
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userId,
+          sessionId,
+          ...opaqueIdentity,
+          usernamePolicyVersion: 1,
+        }),
+      },
+      { ...keys, sessionId },
+    );
+    const claim = await claimResponse.json();
+    if (!claimResponse.ok || claim.error)
+      throw new UsernameClaimError(
+        claim.code || '',
+        claim.error || 'Unable to update your server username.',
+      );
   }
 
   if (!sessionId) {
@@ -99,19 +147,23 @@ export const joinServerFromInvite = async (
     userId,
     sessionId,
     serverPublicKey: authenticatedServerPublicKey,
-    serverId: invite.serverId,
+    serverId: status.serverId,
     makeActive: false,
   });
-  storeIdentityDirectories({
-    userDirectory: { [userId]: keys.username },
+  const directory = {
+    serverId: status.serverId,
+    accountUserId: keys.userId,
+    userDirectory: { [userId]: displayName },
     currentUserId: userId,
-  });
+  };
+  storeIdentityDirectories(directory);
 
   const membership: ServerMembership = {
-    serverId: invite.serverId,
+    serverId: status.serverId,
     alias: status.alias?.trim() || invite.serverId,
     label: invite.serverLabel || status.alias?.trim() || invite.serverId,
-    username: keys.username,
+    username: displayName,
+    displayName,
     userId,
   };
   const memberships = upsertServerMembership(membership);
@@ -121,5 +173,5 @@ export const joinServerFromInvite = async (
         entry.serverId === membership.serverId && entry.userId === userId,
     ) || membership;
 
-  return { membership: storedMembership, sessionId, username: keys.username };
+  return { membership: storedMembership, sessionId, username: displayName };
 };

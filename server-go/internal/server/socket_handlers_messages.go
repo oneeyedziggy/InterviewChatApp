@@ -30,7 +30,11 @@ func (cs *ChatServer) handleClientMessage(socket wsrt.ServerSocket, data interfa
 		emitActionResult(socket, "send", false, "invalid_request", "Plaintext content is not allowed")
 		return
 	}
-	auth, verified := cs.verifySignedMutation(socket, dataMap, EventClientMessage, []string{"roomId"})
+	requiredClaims := []string{"roomId", "encryptedMessage"}
+	if _, hasReplyTo := dataMap["replyTo"]; hasReplyTo {
+		requiredClaims = append(requiredClaims, "replyTo")
+	}
+	auth, verified := cs.verifySignedMutation(socket, dataMap, EventClientMessage, requiredClaims)
 	if !verified {
 		return
 	}
@@ -215,6 +219,8 @@ func (cs *ChatServer) handleClientMessage(socket wsrt.ServerSocket, data interfa
 
 	if err := cs.store.SaveMessage(newMessage, persistenceMetadata); err != nil {
 		log.Printf("[%s] ✗ Failed to persist message: %v", socketIDStr, err)
+		emitActionResult(socket, "persist", false, "persistence_failed", "Unable to confirm message persistence")
+		return
 	}
 
 	cs.mu.Lock() // Re-acquire lock for response preparation
@@ -391,6 +397,8 @@ func (cs *ChatServer) handleVoteMessage(socket wsrt.ServerSocket, data interface
 	// Save state to disk
 	if err := cs.saveState(messagesCopyForSave, roomsCopyForSave, usersCopyForSave, userPubKeysCopy); err != nil {
 		log.Printf("[%s] ✗ Failed to save state: %v", socketIDStr, err)
+		emitActionResult(socket, "persist", false, "persistence_failed", "Unable to confirm persistence")
+		return
 	}
 
 	response := map[string]interface{}{
@@ -528,6 +536,8 @@ func (cs *ChatServer) handleEditMessage(socket wsrt.ServerSocket, data interface
 	// Save state to disk
 	if err := cs.saveState(messagesCopyForSave, roomsCopyForSave, usersCopyForSave, userPubKeysCopy); err != nil {
 		log.Printf("[%s] ✗ Failed to save state: %v", socketIDStr, err)
+		emitActionResult(socket, "persist", false, "persistence_failed", "Unable to confirm persistence")
+		return
 	}
 
 	response := map[string]interface{}{
@@ -642,6 +652,8 @@ func (cs *ChatServer) handleDeleteMessage(socket wsrt.ServerSocket, data interfa
 
 	if err := cs.saveState(messagesCopyForSave, roomsCopyForSave, usersCopyForSave, userPubKeysCopy); err != nil {
 		log.Printf("[%s] ✗ Failed to save state: %v", socketIDStr, err)
+		emitActionResult(socket, "persist", false, "persistence_failed", "Unable to confirm persistence")
+		return
 	}
 
 	response := map[string]interface{}{

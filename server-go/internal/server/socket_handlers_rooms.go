@@ -129,7 +129,12 @@ func (cs *ChatServer) handleNewRoom(socket wsrt.ServerSocket, data interface{}, 
 	sortedRooms := cs.alphabeticalSort(cs.rooms)
 	roomMessages := make([]Message, len(cs.messages[formattedRoom]))
 	copy(roomMessages, cs.messages[formattedRoom])
+	messagesForSave, roomsForSave, usersForSave, keysForSave := cs.snapshotStateForSaveLocked()
 	cs.mu.Unlock()
+	if err := cs.saveState(messagesForSave, roomsForSave, usersForSave, keysForSave); err != nil {
+		emitActionResult(socket, "newRoom", false, "persistence_failed", "Unable to confirm room persistence")
+		return
+	}
 
 	if userAID, userBID, ok := parseDMParticipants(formattedRoom); ok {
 		for _, participantID := range []string{userAID, userBID} {
@@ -276,6 +281,8 @@ func (cs *ChatServer) handleRequestRoomData(socket wsrt.ServerSocket, data inter
 			if createdRoom {
 				if err := cs.saveState(messagesCopyForSave, roomsCopyForSave, usersCopyForSave, userPubKeysCopy); err != nil {
 					log.Printf("[%s] ✗ Failed to save DM room bootstrap state: %v", socketIDStr, err)
+					emitActionResult(socket, "persist", false, "persistence_failed", "Unable to confirm room persistence")
+					return
 				}
 			}
 		}

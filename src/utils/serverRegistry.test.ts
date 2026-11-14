@@ -234,6 +234,25 @@ describe('server membership persistence', () => {
     ).toEqual(loaded);
   });
 
+  it('replaces a persisted half-emoji shorthand with a generated one', () => {
+    localStorage.setItem(
+      'chat_server_memberships_v1',
+      JSON.stringify([
+        {
+          ...membership,
+          serverId: 'rocket',
+          alias: 'rocket',
+          label: '🚀 Launch',
+          shorthand: '🚀'.slice(0, 1),
+        },
+      ]),
+    );
+
+    const [loaded] = loadServerMemberships();
+
+    expect(loaded?.shorthand).toBe('🚀');
+  });
+
   it('uses a longer unique fallback after the listed short candidates are exhausted', () => {
     mergeServerMemberships([
       { ...membership, serverId: 'a', label: 'A', shorthand: 'A' },

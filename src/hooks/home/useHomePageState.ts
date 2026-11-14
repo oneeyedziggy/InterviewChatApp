@@ -17,7 +17,7 @@ import {
   getRoomNameByRoomId,
   getUsernameByUserId,
   requireRoomIdByName,
-  requireUserIdByUsername,
+  requireCurrentUserId as requireUserIdByUsername,
 } from '../../utils/identityMap';
 import {
   decodeStoredRoomPrefs,

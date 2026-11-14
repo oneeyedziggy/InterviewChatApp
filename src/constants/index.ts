@@ -30,7 +30,6 @@ export const SOCKET_EVENTS = {
   CLIENT_EDIT_MESSAGE: 'clientEditMessage',
   CLIENT_DELETE_MESSAGE: 'clientDeleteMessage',
   CLIENT_SEND_PUBLIC_KEY: 'clientSendPublicKey',
-  CLIENT_UNBLOCK_USER_DELTA: 'clientUnblockUserDelta',
   CLIENT_IDENTITY_DIRECTORY_REFRESH: 'clientIdentityDirectoryRefresh',
   SERVER_PUBLIC_KEY_RECEIVED: 'serverPublicKeyReceived',
   SERVER_IDENTITY_DIRECTORY_REFRESH: 'serverIdentityDirectoryRefresh',

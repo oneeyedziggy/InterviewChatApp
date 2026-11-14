@@ -1,6 +1,13 @@
 import * as openpgp from 'openpgp';
+import { validateLoginChallenge } from './requestAuth';
 import { apiPath, apiPathForServer, withBasePath } from '@/utils/appPaths';
+import {
+  normalizeUsername,
+  parseUsernameContext,
+  usernameHash,
+} from './usernameIdentity';
 import { getDmParticipants, isDmRoom } from './dmRooms';
+import { getUsernameByUserId } from './identityMap';
 import { getBlockedUsers } from './userSettings';
 import {
   decryptPrivateKeyWithPassword,
@@ -294,6 +301,14 @@ const cacheUnlockedPrivateKey = async (
   await brokerSetPrivateKey(username, privateKey);
 };
 
+export const warmPrivateKeyBroker = async (): Promise<void> => {
+  await Promise.all(
+    Array.from(unlockedPrivateKeyCache, ([username, privateKey]) =>
+      brokerSetPrivateKey(username, privateKey),
+    ),
+  );
+};
+
 const getCachedPrivateKey = async (
   username: string,
 ): Promise<string | null> => {
@@ -320,17 +335,15 @@ const clearCachedPrivateKey = async (username: string): Promise<void> => {
  * Generate a new GPG key pair for a user
  */
 export const generateKeyPair = async (
-  username: string,
+  _accountId?: string,
 ): Promise<{
   privateKey: string;
   publicKey: string;
 }> => {
-  console.log('[GPG] Generating key pair for user:', username);
-
   const { privateKey, publicKey } = await openpgp.generateKey({
     type: 'rsa',
     rsaBits: 2048,
-    userIDs: [{ name: username, email: `${username}@chat.local` }],
+    userIDs: [{ name: `account-${crypto.randomUUID()}` }],
     passphrase: '', // No passphrase for simplicity
   });
 
@@ -412,6 +425,7 @@ export const storeKeysForUser = async (
     }
   }
 
+  // Persist the session and server key under the active tenant's encrypted map
   const serverId = activeServerStorageId();
   const unlockedPrivateKey = await getCachedPrivateKey(keys.username);
   if (keys.sessionId && serverId && unlockedPrivateKey) {
@@ -574,23 +588,29 @@ export const updateStoredSessionForUser = async (params: {
       );
     }
   }
-  if (params.makeActive !== false) {
-    localStorage.setItem(getUserStorageKey(username, 'sessionId'), sessionId);
-    localStorage.setItem(STORAGE_KEYS.USERNAME, username);
-    localStorage.setItem(STORAGE_KEYS.SESSION_ID, sessionId);
-
-    if (metadata) {
-      localStorage.setItem(
-        STORAGE_KEYS.PRIVATE_KEY,
-        metadata.privateKeyEncrypted,
+  if (params.makeActive === false) {
+    if (!privateKey || !metadata?.publicKey || !resolvedServerId) {
+      throw new Error(
+        'Unable to store the target server session. Unlock your account and retry.',
       );
-      localStorage.setItem(STORAGE_KEYS.PUBLIC_KEY, metadata.publicKey);
     }
+    return;
+  }
+  localStorage.setItem(getUserStorageKey(username, 'sessionId'), sessionId);
+  localStorage.setItem(STORAGE_KEYS.USERNAME, username);
+  localStorage.setItem(STORAGE_KEYS.SESSION_ID, sessionId);
 
-    if (userId) {
-      localStorage.setItem(getUserStorageKey(username, 'userId'), userId);
-      localStorage.setItem(STORAGE_KEYS.USER_ID, userId);
-    }
+  if (metadata) {
+    localStorage.setItem(
+      STORAGE_KEYS.PRIVATE_KEY,
+      metadata.privateKeyEncrypted,
+    );
+    localStorage.setItem(STORAGE_KEYS.PUBLIC_KEY, metadata.publicKey);
+  }
+
+  if (userId) {
+    localStorage.setItem(getUserStorageKey(username, 'userId'), userId);
+    localStorage.setItem(STORAGE_KEYS.USER_ID, userId);
   }
 };
 
@@ -739,6 +759,7 @@ export const loadKeysForUser = (username: string): StoredKeys | null => {
 
 export const loadKeysForUserAsync = async (
   username: string,
+  requestedServerId?: string,
 ): Promise<StoredKeys | null> => {
   const metadata = loadStoredKeyMetadataForUser(username);
   if (!metadata) {
@@ -750,7 +771,9 @@ export const loadKeysForUserAsync = async (
     return null;
   }
 
-  const serverId = activeServerStorageId();
+  const serverId = requestedServerId
+    ? serverStorageId(requestedServerId)
+    : activeServerStorageId();
   const sessions = await readEncryptedServerSessions(username, privateKey);
   const serverPublicKeys = await readEncryptedServerPublicKeys(
     username,
@@ -766,6 +789,14 @@ export const loadKeysForUserAsync = async (
     serverPublicKey,
     sessionId,
   };
+};
+
+export const loadKeysForServerAsync = async (
+  serverId: string,
+): Promise<StoredKeys | null> => {
+  const activeAccount = await loadKeysAsync();
+  if (!activeAccount?.username || !activeAccount.userId) return null;
+  return loadKeysForUserAsync(activeAccount.username, serverId);
 };
 
 /**
@@ -831,35 +862,6 @@ export const loadKeysAsync = async (): Promise<StoredKeys | null> => {
     publicKey: metadata.publicKey,
     serverPublicKey,
     sessionId,
-  };
-};
-
-export const loadKeysForServerAsync = async (
-  serverId: string,
-): Promise<StoredKeys | null> => {
-  if (typeof window === 'undefined' || !serverId) return null;
-
-  const username = localStorage.getItem(STORAGE_KEYS.USERNAME);
-  if (!username) return null;
-  const metadata = loadStoredKeyMetadataForUser(username);
-  if (!metadata) return null;
-
-  const privateKey = await getCachedPrivateKey(username);
-  if (!privateKey) return null;
-
-  const storageId = explicitServerStorageId(serverId);
-  const sessions = await readEncryptedServerSessions(username, privateKey);
-  const serverPublicKeys = await readEncryptedServerPublicKeys(
-    username,
-    privateKey,
-  );
-  return {
-    username,
-    userId: metadata.userId,
-    privateKey,
-    publicKey: metadata.publicKey,
-    serverPublicKey: serverPublicKeys[storageId] || '',
-    sessionId: sessions[storageId],
   };
 };
 
@@ -1027,15 +1029,37 @@ export const fetchServerPublicKey = async (
   serverId?: string,
 ): Promise<string> => {
   const response = await fetch(
-    serverId
-      ? apiPathForServer('/api/server-public-key', serverId)
-      : apiPath('/api/server-public-key'),
+    serverId === undefined
+      ? apiPath('/api/server-public-key')
+      : apiPathForServer('/api/server-public-key', serverId),
   );
   if (!response.ok) {
     throw new Error('Failed to fetch server public key');
   }
   const data = await response.json();
   return data.publicKey;
+};
+
+/**
+ * Fetch the server's username-claims namespace from /api/server-status.
+ * Returns null when the server cannot be reached or does not provide a
+ * supported username policy (callers must fail closed in that case).
+ */
+export const fetchUsernameNamespace = async (
+  serverId?: string,
+): Promise<string | null> => {
+  try {
+    const response = await fetch(
+      serverId === undefined
+        ? apiPath('/api/server-status')
+        : apiPathForServer('/api/server-status', serverId),
+    );
+    if (!response.ok) return null;
+    const context = parseUsernameContext(await response.json());
+    return context.usernameNamespace;
+  } catch {
+    return null;
+  }
 };
 
 const bytesToHex = (bytes: Uint8Array): string => {
@@ -1046,70 +1070,23 @@ const bytesToHex = (bytes: Uint8Array): string => {
 
 export const buildOpaqueUsernameEnvelope = async (
   username: string,
-  ownerPublicKey: string,
+  recipientPublicKey: string,
+  usernameNamespace?: string,
 ): Promise<{ usernameHash: string; usernameCiphertext: string }> => {
-  if (!ownerPublicKey || ownerPublicKey.trim() === '') {
-    throw new Error(
-      'Refusing to build a username envelope without the account public key',
-    );
-  }
-
-  const encoder = new TextEncoder();
-  const digest = await crypto.subtle.digest(
-    'SHA-256',
-    encoder.encode(username),
+  if (!usernameNamespace)
+    throw new Error('Server username namespace is required.');
+  const hash = await usernameHash(usernameNamespace, username);
+  const usernameCiphertext = await encryptForServer(
+    normalizeUsername(username),
+    recipientPublicKey,
   );
-  const usernameHash = bytesToHex(new Uint8Array(digest));
-  const usernameCiphertext = await encryptForAllUsers(
-    username,
-    {},
-    ownerPublicKey,
-  );
-  return { usernameHash, usernameCiphertext };
+  return { usernameHash: hash, usernameCiphertext };
 };
 
-const submitChallengeResponse = async (
-  userId: string,
-  decryptedUUID: string,
-  serverPublicKey: string,
-  serverId?: string,
-): Promise<{ sessionId?: string; userId: string; error?: string }> => {
-  const encryptedResponse = await encryptForServer(
-    decryptedUUID,
-    serverPublicKey,
-  );
-
-  const verifyResponse = await fetch(
-    serverId ? apiPathForServer('/api/login', serverId) : apiPath('/api/login'),
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        userId,
-        encryptedUUID: encryptedResponse,
-      }),
-    },
-  );
-
-  if (!verifyResponse.ok) {
-    return { error: 'Challenge-response request failed', userId: '' };
-  }
-
-  const verifyData = await verifyResponse.json();
-  return {
-    sessionId: verifyData.sessionId,
-    userId: verifyData.userId || '',
-    error: verifyData.error,
-  };
-};
-
-/**
- * Verify an encrypted challenge response, refreshing server public key once
- * if verification fails (e.g., after server key rotation).
- */
-export const verifyChallengeResponseWithKeyRefresh = async (params: {
+export const verifyPublicLoginChallenge = async (params: {
   userId: string;
-  decryptedUUID: string;
+  challenge: string;
+  privateKey: string;
   serverPublicKey: string;
   serverId?: string;
 }): Promise<{
@@ -1118,56 +1095,53 @@ export const verifyChallengeResponseWithKeyRefresh = async (params: {
   error?: string;
   serverPublicKey: string;
 }> => {
-  const { userId, decryptedUUID, serverId } = params;
-  let currentServerPublicKey = params.serverPublicKey;
-
-  const initial = await submitChallengeResponse(
-    userId,
-    decryptedUUID,
-    currentServerPublicKey,
-    serverId,
-  );
-  if (initial.sessionId) {
+  const path = (route: string) =>
+    params.serverId === undefined
+      ? apiPath(route)
+      : apiPathForServer(route, params.serverId);
+  try {
+    const statusResponse = await fetch(path('/api/server-status'));
+    if (!statusResponse.ok) throw new Error('Unable to verify login server.');
+    const status = await statusResponse.json();
+    if (typeof status.serverId !== 'string')
+      throw new Error('Missing login server identity.');
+    const challenge = validateLoginChallenge(
+      params.challenge,
+      status.serverId,
+      params.userId,
+    );
+    const signature = await signDetachedText(challenge, params.privateKey);
+    const response = await fetch(path('/api/login'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId: params.userId, challenge, signature }),
+    });
+    const result = await response.json();
+    if (
+      !response.ok ||
+      result.error ||
+      result.userId !== params.userId ||
+      !result.sessionId
+    ) {
+      throw new Error(
+        result.error || 'Login proof rejected. Please try signing in again.',
+      );
+    }
     return {
-      sessionId: initial.sessionId,
-      userId: initial.userId,
-      serverPublicKey: currentServerPublicKey,
+      sessionId: result.sessionId,
+      userId: result.userId,
+      serverPublicKey: params.serverPublicKey,
+    };
+  } catch (error) {
+    return {
+      error:
+        error instanceof Error
+          ? error.message
+          : 'Login proof failed. Please try again.',
+      userId: params.userId,
+      serverPublicKey: params.serverPublicKey,
     };
   }
-
-  try {
-    const refreshedServerPublicKey = await fetchServerPublicKey(serverId);
-    if (refreshedServerPublicKey !== currentServerPublicKey) {
-      currentServerPublicKey = refreshedServerPublicKey;
-      const retried = await submitChallengeResponse(
-        userId,
-        decryptedUUID,
-        currentServerPublicKey,
-        serverId,
-      );
-      if (retried.sessionId) {
-        return {
-          sessionId: retried.sessionId,
-          userId: retried.userId,
-          serverPublicKey: currentServerPublicKey,
-        };
-      }
-
-      return {
-        error: retried.error || initial.error,
-        userId: retried.userId,
-        serverPublicKey: currentServerPublicKey,
-      };
-    }
-  } catch {
-    // Ignore fetch failure and return original verification error below.
-  }
-
-  return {
-    error: initial.error,
-    userId: initial.userId,
-    serverPublicKey: currentServerPublicKey,
-  };
 };
 
 /**
@@ -1444,7 +1418,13 @@ export const filterPubKeysForEncryption = (
   const filtered: Record<string, string> = {};
 
   for (const [user, entry] of Object.entries(entries)) {
-    if (!blocked.has(user) && !entry.blocked && entry.publicKey) {
+    const displayName = getUsernameByUserId(user);
+    if (
+      !blocked.has(user) &&
+      !(displayName && blocked.has(displayName)) &&
+      !entry.blocked &&
+      entry.publicKey
+    ) {
       filtered[user] = entry.publicKey;
     }
   }
@@ -1472,8 +1452,14 @@ type MessageEnvelopeV2 = {
   keyEnvelopes: Record<string, string>;
 };
 
-const toOwnedBytes = (value: ArrayLike<number>): Uint8Array =>
-  Uint8Array.from(value);
+const toOwnedBytes = (value: ArrayLike<number>): ArrayBuffer => {
+  const buffer = new ArrayBuffer(value.length);
+  const bytes = new Uint8Array(buffer);
+  for (let index = 0; index < value.length; index += 1) {
+    bytes[index] = value[index];
+  }
+  return buffer;
+};
 
 const parseMessageEnvelope = (value: string): MessageEnvelopeV2 | null => {
   try {
@@ -1499,6 +1485,8 @@ export const encryptForAllUsers = async (
   userPubKeys: Record<string, string>,
   senderPublicKey?: string,
 ): Promise<string> => {
+  // Envelope keys are opaque indexes, never recipient names — the server must
+  // not learn who can read a message from its own metadata.
   const recipientKeys = new Set<string>();
   for (const armoredKey of Object.values(userPubKeys)) {
     if (typeof armoredKey === 'string' && armoredKey.trim() !== '') {
@@ -1672,6 +1660,10 @@ const attemptAutoReloginInternal = async (): Promise<string | null> => {
     }
 
     console.log('[GPG] Attempting auto-relogin for user:', keys.username);
+    // Use the authoritative userId from storage. Never fall back to the local
+    // identity map here, and never mint a brand-new random id: the server
+    // would treat an unmatched userId as a distinct/unknown user and reject
+    // with "Username already exists", forcing a spurious logout.
     const locallyMappedUserId = getUserIdByUsername(keys.username);
     if (
       keys.userId &&
@@ -1690,31 +1682,48 @@ const attemptAutoReloginInternal = async (): Promise<string | null> => {
       );
       return null;
     }
+    const serverId = activeServerId() || undefined;
     let serverPublicKey = keys.serverPublicKey;
     try {
-      const activeServerPublicKey = await fetchServerPublicKey();
+      const activeServerPublicKey = await fetchServerPublicKey(serverId);
       if (activeServerPublicKey) {
         serverPublicKey = activeServerPublicKey;
       }
     } catch {
       // Keep the stored key as a fallback for legacy/offline recovery.
     }
+
+    // The username-claims flow requires the server's username namespace, which
+    // is discoverable via /api/server-status. Fetch it; fail closed if absent.
+    const usernameNamespace = await fetchUsernameNamespace(serverId);
+    if (!usernameNamespace) {
+      console.warn(
+        '[GPG] Auto-relogin: server did not provide a username namespace; falling back to re-auth',
+      );
+      return null;
+    }
     const opaqueIdentity = await buildOpaqueUsernameEnvelope(
       keys.username,
-      keys.publicKey,
+      serverPublicKey,
+      usernameNamespace,
     );
 
     // Step 1: Send userId and public key to server
-    const loginResponse = await fetch(apiPath('/api/login'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        userId,
-        usernameHash: opaqueIdentity.usernameHash,
-        usernameCiphertext: opaqueIdentity.usernameCiphertext,
-        publicKey: keys.publicKey,
-      }),
-    });
+    const loginResponse = await fetch(
+      serverId
+        ? apiPathForServer('/api/login', serverId)
+        : apiPath('/api/login'),
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userId,
+          usernameHash: opaqueIdentity.usernameHash,
+          usernameCiphertext: opaqueIdentity.usernameCiphertext,
+          publicKey: keys.publicKey,
+        }),
+      },
+    );
 
     if (!loginResponse.ok) {
       console.warn('[GPG] Auto-relogin: initial login request failed');
@@ -1751,16 +1760,12 @@ const attemptAutoReloginInternal = async (): Promise<string | null> => {
       );
 
       try {
-        // Decrypt the challenge with our private key
-        const decryptedUUID = await decryptMessage(
-          loginData.challenge,
-          keys.privateKey,
-        );
-
-        const verifyData = await verifyChallengeResponseWithKeyRefresh({
+        const verifyData = await verifyPublicLoginChallenge({
           userId,
-          decryptedUUID,
+          challenge: loginData.challenge,
+          privateKey: keys.privateKey,
           serverPublicKey,
+          serverId,
         });
 
         if (verifyData.error) {

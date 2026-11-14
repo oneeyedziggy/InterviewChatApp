@@ -1,0 +1,242 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import LoginPage from '../pages/login';
+import {
+  buildOpaqueUsernameEnvelope,
+  fetchUsernameNamespace,
+  generateKeyPair,
+  loadKeysForUserAsync,
+  loadStoredKeyMetadataForUser,
+  storeKeys,
+  signDetachedText,
+} from '../utils/gpg';
+import {
+  createAccountUserId,
+  requireUserIdByUsername,
+} from '../utils/identityMap';
+
+vi.mock('../utils/gpg', () => ({
+  generateKeyPair: vi.fn(),
+  storeKeys: vi.fn(),
+  loadKeysAsync: vi.fn().mockResolvedValue(null),
+  loadKeysForUserAsync: vi.fn(),
+  loadStoredKeyMetadataForUser: vi.fn(),
+  hasValidStoredKeys: vi.fn().mockResolvedValue(false),
+  forceReauthToLogin: vi.fn(),
+  getAllLocalUsers: vi.fn().mockReturnValue([]),
+  clearKeys: vi.fn(),
+  deleteUserKeys: vi.fn(),
+  fetchServerPublicKey: vi.fn().mockResolvedValue('server-key'),
+  decryptMessage: vi.fn(),
+  verifyPublicLoginChallenge: vi.fn(),
+  signDetachedText: vi.fn().mockResolvedValue('registration-signature'),
+  unlockStoredPrivateKeyForUser: vi.fn().mockResolvedValue(true),
+  updateStoredSessionForUser: vi.fn(),
+  buildOpaqueUsernameEnvelope: vi.fn(),
+  fetchUsernameNamespace: vi.fn().mockResolvedValue('tenant-namespace'),
+}));
+
+vi.mock('../utils/identityMap', () => ({
+  createAccountUserId: vi.fn().mockReturnValue('new-account-id'),
+  requireUserIdByUsername: vi.fn(() => {
+    throw new Error('Identity directory must not be used for login');
+  }),
+  storeIdentityDirectories: vi.fn(),
+}));
+
+vi.mock('../utils/serverRegistry', async () => ({
+  loadServerMembershipsAsync: vi.fn().mockResolvedValue([]),
+  upsertServerMembership: vi.fn(),
+  withServerQuery: (await import('../utils/appPaths')).withServerQuery,
+}));
+
+const submitCredentials = async () => {
+  render(<LoginPage />);
+  fireEvent.change(screen.getByLabelText('username:'), {
+    target: { value: 'firstUser' },
+  });
+  fireEvent.change(screen.getByLabelText('password:'), {
+    target: { value: 'StrongPassword123!' },
+  });
+  fireEvent.change(screen.getByLabelText('confirm password:'), {
+    target: { value: 'StrongPassword123!' },
+  });
+  const submit = screen.getByRole('button', { name: 'Login / Create User' });
+  await waitFor(() => expect(submit).toBeEnabled());
+  fireEvent.submit(submit.closest('form')!);
+};
+
+describe('login account identity', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+    window.history.replaceState({}, '', '/');
+    vi.mocked(loadStoredKeyMetadataForUser).mockReturnValue(null);
+    vi.mocked(generateKeyPair).mockResolvedValue({
+      privateKey: 'private-key',
+      publicKey: 'public-key',
+    });
+    vi.mocked(storeKeys).mockResolvedValue(undefined);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+  });
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it('creates and stores a new account ID with no local data or identity mapping', async () => {
+    await submitCredentials();
+    await waitFor(() =>
+      expect(storeKeys).toHaveBeenCalledWith(
+        expect.objectContaining({
+          username: 'firstUser',
+          userId: 'new-account-id',
+        }),
+        'StrongPassword123!',
+      ),
+    );
+    expect(createAccountUserId).toHaveBeenCalledOnce();
+    expect(requireUserIdByUsername).not.toHaveBeenCalled();
+  });
+
+  it('retains the authoritative stored ID when unlocking an existing account', async () => {
+    const keys = {
+      username: 'firstUser',
+      userId: 'existing-account-id',
+      privateKey: 'private-key',
+      publicKey: 'public-key',
+      serverPublicKey: 'server-key',
+    };
+    vi.mocked(loadStoredKeyMetadataForUser).mockReturnValue({
+      ...keys,
+      privateKeyEncrypted: 'encrypted-private-key',
+    });
+    vi.mocked(loadKeysForUserAsync).mockResolvedValue(keys);
+    await submitCredentials();
+    await waitFor(() =>
+      expect(storeKeys).toHaveBeenCalledWith(
+        expect.objectContaining({ userId: 'existing-account-id' }),
+        'StrongPassword123!',
+      ),
+    );
+    expect(createAccountUserId).not.toHaveBeenCalled();
+    expect(requireUserIdByUsername).not.toHaveBeenCalled();
+  });
+
+  it('does not mint or look up an identity when existing keys have no account ID', async () => {
+    const keys = {
+      username: 'firstUser',
+      privateKey: 'private-key',
+      publicKey: 'public-key',
+      serverPublicKey: 'server-key',
+    };
+    vi.mocked(loadStoredKeyMetadataForUser).mockReturnValue({
+      ...keys,
+      privateKeyEncrypted: 'encrypted-private-key',
+    });
+    vi.mocked(loadKeysForUserAsync).mockResolvedValue(keys);
+    await submitCredentials();
+    await waitFor(() =>
+      expect(console.error).toHaveBeenCalledWith(
+        '[LoginPage] Login error:',
+        expect.objectContaining({
+          message: 'Missing authoritative account userId',
+        }),
+      ),
+    );
+    expect(storeKeys).not.toHaveBeenCalled();
+    expect(createAccountUserId).not.toHaveBeenCalled();
+    expect(requireUserIdByUsername).not.toHaveBeenCalled();
+  });
+
+  it('passes the server username namespace when logging into a server', async () => {
+    window.history.replaceState({}, '', '/login?server=srv');
+    const keys = {
+      username: 'firstUser',
+      userId: 'existing-account-id',
+      privateKey: 'private-key',
+      publicKey: 'public-key',
+      serverPublicKey: 'server-key',
+    };
+    vi.mocked(loadStoredKeyMetadataForUser).mockReturnValue({
+      ...keys,
+      privateKeyEncrypted: 'encrypted-private-key',
+    });
+    vi.mocked(loadKeysForUserAsync).mockResolvedValue(keys);
+    vi.mocked(buildOpaqueUsernameEnvelope).mockResolvedValue({
+      usernameHash: 'hash',
+      usernameCiphertext: 'ciphertext',
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ error: 'stop here' }),
+      }),
+    );
+    await submitCredentials();
+    await waitFor(() =>
+      expect(buildOpaqueUsernameEnvelope).toHaveBeenCalledWith(
+        'firstUser',
+        'server-key',
+        'tenant-namespace',
+      ),
+    );
+    expect(fetchUsernameNamespace).toHaveBeenCalledWith('srv');
+    await waitFor(() =>
+      expect(signDetachedText).toHaveBeenCalledWith(
+        expect.stringContaining('username-register:v1'),
+        'private-key',
+      ),
+    );
+    const requests = vi
+      .mocked(fetch)
+      .mock.calls.filter(([url]) => String(url).includes('/api/login'));
+    await waitFor(() => expect(requests.length).toBeGreaterThan(0));
+    expect(JSON.parse(requests[0][1]?.body as string)).toMatchObject({
+      userId: 'existing-account-id',
+      usernamePolicyVersion: 1,
+      signature: 'registration-signature',
+      timestamp: expect.any(Number),
+      nonce: expect.any(String),
+    });
+    vi.unstubAllGlobals();
+  });
+
+  it('preserves a new account key before a registration response can be lost', async () => {
+    window.history.replaceState({}, '', '/login?server=srv');
+    vi.mocked(buildOpaqueUsernameEnvelope).mockResolvedValue({
+      usernameHash: 'hash',
+      usernameCiphertext: 'ciphertext',
+    });
+    const fetchMock = vi.fn(async (url: string) => {
+      if (String(url).includes('/api/login')) {
+        expect(storeKeys).toHaveBeenCalledWith(
+          expect.objectContaining({
+            userId: 'new-account-id',
+            privateKey: 'private-key',
+          }),
+          'StrongPassword123!',
+        );
+        throw new Error('Response lost');
+      }
+      return {
+        ok: true,
+        json: async () => ({
+          serverId: 'srv',
+          usernameNamespace: 'tenant-namespace',
+          usernamePolicyVersion: 1,
+        }),
+      };
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    await submitCredentials();
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(([url]) =>
+          String(url).includes('/api/login'),
+        ),
+      ).toBe(true),
+    );
+    expect(storeKeys).toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+});

@@ -1,5 +1,48 @@
 import { base64ToBytes, bytesToBase64 } from './crypto/base64';
 
+export type IdentityScope = { serverId: string; accountUserId: string };
+let explicitScope: IdentityScope | undefined;
+let cachedScopeKey = '';
+const normalizeName = (value: string) =>
+  value.normalize('NFKC').trim().toLowerCase();
+
+export const captureIdentityScope = (): IdentityScope => {
+  if (explicitScope) return { ...explicitScope };
+  if (typeof window === 'undefined') return { serverId: '', accountUserId: '' };
+  const accountUserId = localStorage.getItem('gpg_user_id') || '';
+  const route =
+    new URLSearchParams(window.location.search).get('server')?.trim() || '';
+  let serverId = route;
+  try {
+    const memberships = JSON.parse(
+      localStorage.getItem('chat_server_memberships_v1') || '[]',
+    ) as Array<{ serverId: string; alias?: string; userId: string }>;
+    const matches = memberships.filter(
+      (entry) =>
+        entry.userId === accountUserId &&
+        (entry.serverId === route || entry.alias === route),
+    );
+    const ids = new Set(matches.map((entry) => entry.serverId));
+    if (ids.size === 1) serverId = matches[0].serverId;
+  } catch {}
+  return { serverId, accountUserId };
+};
+
+export const setIdentityContext = (scope?: IdentityScope): void => {
+  explicitScope = scope ? { ...scope } : undefined;
+};
+
+export const isIdentityScopeCurrent = (scope: IdentityScope): boolean => {
+  const current = captureIdentityScope();
+  return (
+    current.serverId === scope.serverId &&
+    current.accountUserId === scope.accountUserId
+  );
+};
+
+const scopeKey = (scope = captureIdentityScope()) =>
+  `identity_state_enc_v2:${JSON.stringify([scope.serverId, scope.accountUserId])}`;
+
 type IdentityDirectories = {
   userDirectory?: Record<string, string>; // userId -> username
   roomDirectory?: Record<string, string>; // roomId -> roomName
@@ -18,7 +61,6 @@ type IdentityState = {
   currentUserId?: string;
 };
 
-const ENCRYPTED_IDENTITY_STATE = 'identity_state_enc_v1';
 const IDENTITY_SECRET = 'identity_secret_v1';
 
 let identityCache: IdentityState | null = null;
@@ -73,6 +115,22 @@ const randomHex = (bytes = 16): string => {
   return Array.from(out)
     .map((b) => b.toString(16).padStart(2, '0'))
     .join('');
+};
+
+export const createAccountUserId = (): string => {
+  if (typeof crypto === 'undefined' || !crypto.getRandomValues) {
+    throw new Error('Secure randomness unavailable');
+  }
+  if (crypto.randomUUID) {
+    return crypto.randomUUID();
+  }
+
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0'));
+  return `${hex.slice(0, 4).join('')}-${hex.slice(4, 6).join('')}-${hex.slice(6, 8).join('')}-${hex.slice(8, 10).join('')}-${hex.slice(10).join('')}`;
 };
 
 const getOrCreateIdentitySecret = (): string => {
@@ -169,24 +227,26 @@ const sanitizeState = (
   return next;
 };
 
-const saveState = (state: IdentityState) => {
+const saveState = (state: IdentityState, scope?: IdentityScope) => {
   if (typeof window === 'undefined') return;
   const payload = JSON.stringify(state);
   const keyMaterial = deriveKeyMaterial();
   const ciphertext = xorCipher(payload, keyMaterial);
-  localStorage.setItem(ENCRYPTED_IDENTITY_STATE, ciphertext);
+  localStorage.setItem(scopeKey(scope), ciphertext);
   if (!readIdentitySecret()) {
     getOrCreateIdentitySecret();
   }
 };
 
-const loadState = (): IdentityState => {
+const loadState = (scope?: IdentityScope): IdentityState => {
   if (typeof window === 'undefined') return emptyIdentityState();
-  if (identityCache) {
+  const key = scopeKey(scope);
+  if (identityCache && cachedScopeKey === key) {
     return identityCache;
   }
+  cachedScopeKey = key;
 
-  const encrypted = localStorage.getItem(ENCRYPTED_IDENTITY_STATE);
+  const encrypted = localStorage.getItem(key);
   if (encrypted) {
     try {
       const plaintext = xorDecipher(encrypted, deriveKeyMaterial());
@@ -195,38 +255,33 @@ const loadState = (): IdentityState => {
       );
       if (!readIdentitySecret()) {
         getOrCreateIdentitySecret();
-        saveState(identityCache);
+        saveState(identityCache, scope);
       }
       return identityCache;
     } catch {
       identityCache = emptyIdentityState();
       getOrCreateIdentitySecret();
-      saveState(identityCache);
+      saveState(identityCache, scope);
       return identityCache;
     }
   }
 
   identityCache = emptyIdentityState();
   getOrCreateIdentitySecret();
-  saveState(identityCache);
+  saveState(identityCache, scope);
   return identityCache;
 };
 
-const createLocalId = (prefix: string): string => {
-  if (typeof crypto !== 'undefined' && crypto.randomUUID) {
-    return `${prefix}:${crypto.randomUUID()}`;
-  }
-  return `${prefix}:${Date.now()}:${randomHex(16)}`;
-};
-
-export const storeIdentityDirectories = (data: IdentityDirectories) => {
+export const storeIdentityDirectories = (
+  data: IdentityDirectories,
+  scope?: IdentityScope,
+) => {
   if (typeof window === 'undefined') return;
 
-  const state = loadState();
+  const state = loadState(scope);
 
   if (data.userDirectory) {
     const byId = { ...state.userIdToName };
-    const byName = { ...state.userNameToId };
     const byUpdatedAt = { ...state.userIdUpdatedAt };
     const incomingUpdatedAt = data.userDirectoryUpdatedAt || {};
 
@@ -246,7 +301,6 @@ export const storeIdentityDirectories = (data: IdentityDirectories) => {
       }
 
       byId[userId] = username;
-      byName[username] = userId;
 
       if (incomingTs > 0) {
         byUpdatedAt[userId] = incomingTs;
@@ -256,7 +310,7 @@ export const storeIdentityDirectories = (data: IdentityDirectories) => {
     }
 
     state.userIdToName = byId;
-    state.userNameToId = byName;
+    state.userNameToId = {};
     state.userIdUpdatedAt = byUpdatedAt;
   }
 
@@ -301,12 +355,15 @@ export const storeIdentityDirectories = (data: IdentityDirectories) => {
   }
 
   identityCache = state;
-  saveState(state);
+  saveState(state, scope);
 };
 
 export const getUserIdByUsername = (username: string): string | undefined => {
   if (!username || typeof window === 'undefined') return undefined;
-  return loadState().userNameToId[username];
+  const matches = Object.entries(loadState().userIdToName).filter(
+    ([, name]) => normalizeName(name) === normalizeName(username),
+  );
+  return matches.length === 1 ? matches[0][0] : undefined;
 };
 
 export const getRoomIdByName = (roomName: string): string | undefined => {
@@ -326,7 +383,38 @@ export const getRoomNameByRoomId = (roomId: string): string | undefined => {
 
 export const getCurrentUserId = (): string | undefined => {
   if (typeof window === 'undefined') return undefined;
-  return loadState().currentUserId;
+  return captureIdentityScope().accountUserId || loadState().currentUserId;
+};
+
+export const requireCurrentUserId = (_displayName?: string): string => {
+  const userId = getCurrentUserId();
+  if (!userId) throw new Error('Missing authoritative account userId');
+  return userId;
+};
+
+export const getServerDisplayName = (
+  accountLabel: string,
+  scope = captureIdentityScope(),
+): string => {
+  if (typeof window === 'undefined') return accountLabel;
+  try {
+    const memberships = JSON.parse(
+      localStorage.getItem('chat_server_memberships_v1') || '[]',
+    ) as Array<{
+      serverId: string;
+      userId: string;
+      displayName?: string;
+      username?: string;
+    }>;
+    const membership = memberships.find(
+      (entry) =>
+        entry.serverId === scope.serverId &&
+        entry.userId === scope.accountUserId,
+    );
+    return membership?.displayName || membership?.username || accountLabel;
+  } catch {
+    return accountLabel;
+  }
 };
 
 export const getUserDirectorySnapshot = (): Record<string, string> => {
@@ -363,18 +451,28 @@ export const requireUserIdByUsername = (username: string): string => {
     return existing;
   }
 
-  if (!username || typeof window === 'undefined') {
-    throw new Error(`Missing userId mapping for username: ${username}`);
-  }
+  throw new Error(
+    `Missing or ambiguous userId mapping for username: ${username}`,
+  );
+};
 
-  const userId = createLocalId('user');
-  const state = loadState();
-  state.userIdToName[userId] = username;
-  state.userNameToId[username] = userId;
-  state.userIdUpdatedAt[userId] = Date.now();
-  identityCache = state;
-  saveState(state);
-  return userId;
+export const getUserDisplayLabel = (userId: string): string => {
+  const directory = loadState().userIdToName;
+  const name = directory[userId];
+  if (!name) return userId;
+  const duplicates = Object.keys(directory).filter(
+    (id) => normalizeName(directory[id]) === normalizeName(name),
+  );
+  if (duplicates.length < 2) return name;
+  let length = Math.min(8, userId.length);
+  while (
+    length < userId.length &&
+    duplicates.some(
+      (id) => id !== userId && id.slice(0, length) === userId.slice(0, length),
+    )
+  )
+    length += 1;
+  return `${name} (${userId.slice(0, length)})`;
 };
 
 export const requireRoomIdByName = (roomName: string): string => {
@@ -384,7 +482,9 @@ export const requireRoomIdByName = (roomName: string): string => {
 
   if (
     roomName.startsWith('@dmid:') ||
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(roomName)
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+      roomName,
+    )
   ) {
     return roomName;
   }

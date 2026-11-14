@@ -9,7 +9,18 @@ export type ServerMembership = {
   shorthand?: string;
   alias?: string;
   username: string;
+  displayName?: string;
   userId: string;
+};
+
+const LONE_SURROGATE =
+  /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+
+const normalizeShorthand = (value: unknown): string | undefined => {
+  if (typeof value !== 'string') return undefined;
+  const trimmed = value.trim();
+  // Older builds sliced UTF-16 code units and could persist half an emoji.
+  return trimmed && !LONE_SURROGATE.test(trimmed) ? trimmed : undefined;
 };
 
 const normalizeMembership = (value: unknown): ServerMembership | null => {
@@ -32,15 +43,13 @@ const normalizeMembership = (value: unknown): ServerMembership | null => {
   return {
     serverId: raw.serverId.trim(),
     label: raw.label.trim(),
-    shorthand:
-      typeof raw.shorthand === 'string' && raw.shorthand.trim() !== ''
-        ? raw.shorthand.trim()
-        : undefined,
+    shorthand: normalizeShorthand(raw.shorthand),
     alias:
       typeof raw.alias === 'string' && raw.alias.trim() !== ''
         ? raw.alias.trim()
         : undefined,
     username: raw.username.trim(),
+    ...(raw.displayName?.trim() ? { displayName: raw.displayName.trim() } : {}),
     userId: raw.userId.trim(),
   };
 };

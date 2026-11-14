@@ -14,7 +14,7 @@ import { emitSignedMutation } from '../utils/socketAuth';
 import {
   getUsernameByUserId,
   requireRoomIdByName,
-  requireUserIdByUsername,
+  requireCurrentUserId,
 } from '../utils/identityMap';
 
 type SetMessages = Dispatch<SetStateAction<Messages>>;
@@ -103,7 +103,8 @@ export const doSendAction = async ({
   let userId: string;
   let roomId: string;
   try {
-    userId = keys?.userId || requireUserIdByUsername(username);
+    if (!keys?.userId) throw new Error('Missing authoritative account userId');
+    userId = keys.userId;
     roomId = requireRoomIdByName(currentRoom);
   } catch (error) {
     console.error('[doSend] ✗ Missing identity mapping:', error);
@@ -255,6 +256,7 @@ export const doSendAction = async ({
     claims: {
       roomId,
       encryptedMessage,
+      ...(shouldIncludeReplyTo ? { replyTo: replyingTo } : {}),
     },
   });
   console.log(
@@ -290,7 +292,9 @@ export const requestAccessAction = async ({
   let originalRoomId: string;
   let originalSenderId: string;
   try {
-    requestingUserId = requireUserIdByUsername(username);
+    requestingUserId = (await loadKeysAsync())?.userId || '';
+    if (!requestingUserId)
+      throw new Error('Missing authoritative account userId');
     originalRoomId = requireRoomIdByName(room);
     originalSenderId = messageUserId;
   } catch (error) {
@@ -435,7 +439,8 @@ export const grantAccessAction = async ({
 }) => {
   let actorUserId: string;
   try {
-    actorUserId = requireUserIdByUsername(username);
+    actorUserId = (await loadKeysAsync())?.userId || '';
+    if (!actorUserId) throw new Error('Missing authoritative account userId');
   } catch (error) {
     console.error('[GrantAccess] ✗ Missing actor userId mapping:', error);
     return;
@@ -1027,7 +1032,7 @@ export const selectVersionAction = async ({
   versionIndex: number;
 }) => {
   if (!socket || !username) return;
-  const viewerUserId = requireUserIdByUsername(username);
+  const viewerUserId = requireCurrentUserId();
 
   // Find the message in local state
   const roomMessages = chatValues[room];

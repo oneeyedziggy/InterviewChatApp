@@ -3,6 +3,7 @@ import {
   getRoomNameByRoomId,
   getUsernameByUserId,
   requireUserIdByUsername,
+  getUserDisplayLabel,
 } from './identityMap';
 import { isUuidLike } from './uuid';
 
@@ -50,7 +51,7 @@ const resolveUsernameForDisplay = (userId: string): string | null => {
     return null;
   }
 
-  return getUsernameByUserId(normalized) || null;
+  return getUserDisplayLabel(normalized);
 };
 
 export const getDmRoomId = (userA: string, userB: string): string => {
@@ -94,15 +95,6 @@ export const getDmDisplayName = (
       const other = resolveUsernameForDisplay(userAId) ?? 'direct-message';
       return `@${other}`;
     }
-  }
-
-  const userAName = resolveUsernameForDisplay(userAId);
-  const userBName = resolveUsernameForDisplay(userBId);
-  if (userAName && userAName !== currentUser) {
-    return `@${userAName}`;
-  }
-  if (userBName && userBName !== currentUser) {
-    return `@${userBName}`;
   }
 
   return null;

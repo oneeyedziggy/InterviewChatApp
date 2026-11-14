@@ -32,11 +32,11 @@ const AUTH_CHART = `flowchart TD
 
   subgraph LOGIN["3 - Challenge-response login - existing account"]
     L1["CLIENT<br/>POST /api/login with userId plus publicKey"]:::client
-    L2["SERVER<br/>challenge = UUIDv4<br/>OpenPGP encrypt to user public key<br/>cache challenge_userId, 4h TTL"]:::server
+    L2["SERVER<br/>public auth-login:v2 challenge<br/>purpose, server, user, sequence, creation, expiry, random nonce<br/>SQLite, 2 minute TTL"]:::server
     L3["CLIENT<br/>unlock private key:<br/>in-memory cache, service worker broker, else scrypt plus AES-256-GCM with password"]:::client
-    L4["CLIENT<br/>OpenPGP decrypt challenge with private key<br/>re-encrypt same UUID to server public key"]:::client
-    L5["CLIENT<br/>POST /api/login with userId plus encryptedUUID"]:::client
-    L6["SERVER<br/>decrypt with tenant private key<br/>constant compare with cached challenge, then delete it"]:::server
+    L4["CLIENT<br/>validate account, audience and expiry<br/>OpenPGP detached signature over public challenge"]:::client
+    L5["CLIENT<br/>POST /api/login with userId, challenge and signature"]:::client
+    L6["SERVER<br/>verify against registered user public key<br/>consume sequence atomically; bounded retries return original session"]:::server
     L1 --> L2 --> L3 --> L4 --> L5 --> L6
   end
 
@@ -47,7 +47,7 @@ const AUTH_CHART = `flowchart TD
   L6 --> S1
 
   subgraph SESSION["4 - Session issuance"]
-    S1["SERVER<br/>sessionId = 16 random bytes hex encoded<br/>sessionCache sessionId to userId, 4h TTL"]:::server
+    S1["SERVER<br/>compact JWE dir plus A256GCM<br/>user, tenant, session ID, creation, absolute expiry<br/>SQLite idle expiry, revocation and rotating keys"]:::server
     S2["CLIENT<br/>store sessionId in per-server map<br/>OpenPGP encrypted to own public key"]:::client
     S3["LOCAL STORAGE<br/>gpg_user_USERNAME_encryptedServerSessions<br/>serverId to sessionId, plus legacy gpg_session_id"]:::store
     S4["CLIENT<br/>POST /api/auth on reload to revalidate sessionId"]:::client
@@ -56,21 +56,21 @@ const AUTH_CHART = `flowchart TD
 
   S3 --> W1
 
-  subgraph SOCKET["5 - Signed socket mutations"]
+  subgraph SOCKET["5 - Signed HTTP and socket operations"]
     W1["CLIENT<br/>connect WSS /ws/?server=SERVER_ID"]:::client
-    W2["CLIENT<br/>nonce = crypto.randomUUID or 16 random bytes<br/>signing input: v1 pipe event pipe userId pipe sessionId pipe timestamp pipe nonce pipe sorted base64url claims"]:::client
+    W2["CLIENT<br/>auth-request:v2<br/>purpose, tenant, user, JWE, creation, expiry, sequence, operation ID, payload hash<br/>persistent counter with cross-tab lock"]:::client
     W3["CLIENT<br/>OpenPGP detached signature with private key"]:::client
     W4["SERVER<br/>VerifyDetached with stored user public key"]:::server
-    W5["SERVER<br/>session owns userId, timestamp within plus or minus 5 min,<br/>claims equal payload, nonce not replayed"]:::server
-    W6["SERVER<br/>apply mutation and broadcast ciphertext only"]:::server
+    W5["SERVER<br/>validate session and signature<br/>SQLite 64-sequence sliding window<br/>deduplicate operation and bound attempts"]:::server
+    W6["SERVER<br/>apply once; persist operation outcome<br/>replay completed results, never blindly repeat uncertain effects"]:::server
     W1 --> W2 --> W3 --> W4 --> W5 --> W6
   end
 
   subgraph CAP["6 - Creating a new server tenant"]
     C1["CLIENT<br/>POST /api/server-creation-capability with publicKey"]:::client
     C2["SERVER<br/>capability = 32 random bytes base64url<br/>stores SHA-256 hash bound to that public key, 10 min TTL"]:::server
-    C3["CLIENT<br/>detached signature over server-create:v1:CAPABILITY"]:::client
-    C4["POST /api/servers<br/>capability, publicKey, signature, userId, usernameHash, usernameCiphertext"]:::client
+    C3["CLIENT<br/>detached signature over capability, userId, usernameHash, usernameCiphertext and policy version"]:::client
+    C4["POST /api/servers<br/>capability, publicKey, signature, userId, namespaced usernameHash, owner-encrypted usernameCiphertext, policy version"]:::client
     C5["SERVER<br/>verify signature against bound key, check TTL,<br/>consume capability single use"]:::server
     C6["SERVER<br/>provision tenant: own SQLite file, own RSA-2048 server key,<br/>opaque serverId plus diceware alias, first session issued"]:::server
     C1 --> C2 --> C3 --> C4 --> C5 --> C6
@@ -90,8 +90,10 @@ const AuthWorkflowPage = () => (
         <h1 className={styles.title}>Authentication workflow</h1>
         <p className={styles.subtitle}>
           Accounts are OpenPGP keypairs generated in the browser. The server
-          never receives a password, a private key, or a plaintext username: it
-          only stores public keys, ciphertext, and opaque identifiers.
+          never receives the account password or private key. Login proves
+          possession through a signed public challenge; authenticated requests
+          combine encrypted session tokens with user signatures. Username
+          ciphertext encrypted to the server key remains server-decryptable.
         </p>
         <Link href="/diagrams" className={styles.backLink}>
           Back to all diagrams
@@ -122,13 +124,15 @@ const AuthWorkflowPage = () => (
               Ephemeral.
             </li>
             <li>
-              Login challenge: <code>UUIDv4</code> encrypted to the user public
-              key, answered by re-encrypting to the server public key. One-time,
-              deleted on success.
+              Login challenge: public, purpose-bound and signed by the account
+              key; expires after two minutes. Persisted sequence consumption and
+              five-attempt deduplication survive restarts.
             </li>
             <li>
-              Session token: 16 random bytes hex encoded, 4 hour TTL server
-              side, stored client side in an OpenPGP-encrypted per-server map.
+              Session token: compact JWE using <code>dir</code> and
+              <code>A256GCM</code>, with four-hour sliding idle expiry and a
+              seven-day absolute lifetime. Sessions and revocation survive
+              restart.
             </li>
             <li>
               Invite code: 32 random bytes base64url, stored server side only as
@@ -137,13 +141,15 @@ const AuthWorkflowPage = () => (
             <li>
               Server creation capability: 32 random bytes, hash stored, bound to
               the requesting public key, 10 minute TTL, single use, redeemed
-              with a detached signature over{' '}
-              <code>server-create:v1:CAPABILITY</code>.
+              with a detached signature binding the account ID and opaque
+              tenant-scoped username claim to the capability.
             </li>
             <li>
-              Socket mutations: OpenPGP detached signature over a canonical
-              claim string, verified with a 5 minute clock skew tolerance and
-              nonce replay rejection.
+              HTTP and socket requests: detached signature over canonical
+              context and payload hash, two-minute expiry, 30-second future
+              clock tolerance, and a persistent 64-sequence replay window.
+              Retries use fresh sequences with the same operation ID; a final
+              user retry creates a new operation.
             </li>
           </ul>
         </div>

@@ -68,7 +68,8 @@ export function messageIteration(manifest, options = {}) {
   const roomName = options.roomName || 'general';
   const ciphertextBytes = Math.max(16, Number(options.ciphertextBytes || 256));
   const marker = `perf-msg-v1:${__VU}:${__ITER}:${Date.now()}:`;
-  const ciphertext = marker + 'x'.repeat(Math.max(0, ciphertextBytes - marker.length));
+  const ciphertext =
+    marker + 'x'.repeat(Math.max(0, ciphertextBytes - marker.length));
   const state = {
     connected: false,
     initialData: false,
@@ -116,7 +117,10 @@ export function messageIteration(manifest, options = {}) {
         const elapsed = state.firstDeliveryAt - state.sentAt;
         mutationLatency.add(elapsed);
         broadcastLatency.add(elapsed);
-        socket.setTimeout(() => socket.close(), Number(options.duplicateWindowMs || 50));
+        socket.setTimeout(
+          () => socket.close(),
+          Number(options.duplicateWindowMs || 50),
+        );
       } else {
         duplicateDeliveries.add(1);
       }
@@ -124,6 +128,12 @@ export function messageIteration(manifest, options = {}) {
     actionResult(socket, payload) {
       if (payload?.success === false) {
         failState(state, `${payload.action}:${payload.code}`);
+        socket.close();
+      }
+    },
+    operationResult(socket, payload) {
+      if (payload?.success === false) {
+        failState(state, `operation:${payload.code}`);
         socket.close();
       }
     },

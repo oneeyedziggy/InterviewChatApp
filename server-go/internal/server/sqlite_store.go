@@ -231,6 +231,9 @@ func (s *SQLiteStore) init() error {
 	if err := s.migrateAddRoomCreatedAtAndInvitedBy(); err != nil {
 		return err
 	}
+	if _, err := s.db.Exec(usernameSchema); err != nil {
+		return fmt.Errorf("initialize username schema: %w", err)
+	}
 	return nil
 }
 
@@ -579,6 +582,7 @@ func (s *SQLiteStore) SaveMessage(message Message, metadata MessagePersistenceMe
 			username_ciphertext = COALESCE(excluded.username_ciphertext, users.username_ciphertext),
 			directory_updated_at = MAX(users.directory_updated_at, excluded.directory_updated_at),
 			updated_at = excluded.updated_at
+		WHERE NOT EXISTS (SELECT 1 FROM username_claims WHERE user_id=excluded.user_id)
 	`, message.UserID, message.Username, nullableText(metadata.UserPublicKey), metadata.UserPublicKeyUpdatedAt, nullableText(metadata.UsernameCiphertext), metadata.UserDirectoryUpdatedAt, nowUnix, nowUnix); err != nil {
 		return fmt.Errorf("ensure incremental message user: %w", err)
 	}
@@ -910,6 +914,7 @@ func (s *SQLiteStore) SaveWithIdentity(
 				username_ciphertext = excluded.username_ciphertext,
 				directory_updated_at = excluded.directory_updated_at,
 				updated_at = excluded.updated_at
+			WHERE NOT EXISTS (SELECT 1 FROM username_claims WHERE user_id=excluded.user_id)
 		`, userID, username, nullableText(userPubKeys[userID]), userPubKeysUpdatedAt[userID], nullableText(usernameCiphertexts[userID]), userDirectoryUpdatedAt[userID], nowUnix, nowUnix); err != nil {
 			return fmt.Errorf("upsert user %s: %w", userID, err)
 		}
@@ -1094,7 +1099,7 @@ func (s *SQLiteStore) SaveWithIdentity(
 	if _, err := tx.Exec(`DELETE FROM rooms WHERE room_id NOT IN (SELECT id FROM current_room_ids)`); err != nil {
 		return fmt.Errorf("prune stale room rows: %w", err)
 	}
-	if _, err := tx.Exec(`DELETE FROM users WHERE user_id NOT IN (SELECT id FROM current_user_ids)`); err != nil {
+	if _, err := tx.Exec(`DELETE FROM users WHERE user_id NOT IN (SELECT id FROM current_user_ids) AND user_id NOT IN (SELECT user_id FROM username_claims)`); err != nil {
 		return fmt.Errorf("prune stale user rows: %w", err)
 	}
 

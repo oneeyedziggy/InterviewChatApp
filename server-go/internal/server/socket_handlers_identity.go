@@ -147,6 +147,8 @@ func (cs *ChatServer) handleIdentityDirectoryRefresh(socket wsrt.ServerSocket, d
 	cs.mu.RUnlock()
 	if err := cs.saveState(messagesCopyForSave, roomsCopyForSave, usersCopyForSave, userPubKeysCopyForSave); err != nil {
 		log.Printf("[%s] âœ— Failed to save identity refresh state: %v", socketIDStr, err)
+		emitActionResult(socket, "persist", false, "persistence_failed", "Unable to confirm persistence")
+		return
 	}
 
 	response := map[string]interface{}{
@@ -285,6 +287,8 @@ func (cs *ChatServer) handleSendPublicKey(socket wsrt.ServerSocket, data interfa
 
 	if err := cs.saveState(messagesCopyForSave, roomsCopyForSave, usersCopyForSave, userPubKeysCopy); err != nil {
 		log.Printf("[%s] ✗ Failed to save state: %v", socketIDStr, err)
+		emitActionResult(socket, "persist", false, "persistence_failed", "Unable to confirm persistence")
+		return
 	}
 
 	payload := map[string]interface{}{
@@ -347,90 +351,11 @@ func (cs *ChatServer) handleDisconnecting(socket wsrt.ServerSocket, data interfa
 	// Save to disk
 	if err := cs.saveState(messagesCopyForSave, roomsCopyForSave, usersCopyForSave, userPubKeysCopyForSave); err != nil {
 		log.Printf("[%s] ✗ Failed to save state: %v", socketIDStr, err)
+		emitActionResult(socket, "persist", false, "persistence_failed", "Unable to confirm persistence")
+		return
 	}
 
 	log.Printf("[%s] client disconnecting", socketIDStr)
-
-}
-
-func (cs *ChatServer) handleUnblockUserDelta(socket wsrt.ServerSocket, data interface{}, defaultNsp *wsrt.Namespace) {
-	socketIDStr := string(socket.ID())
-	payload, ok := data.(map[string]interface{})
-	if !ok {
-		log.Printf("[%s] ✗ Invalid unblock delta payload", socketIDStr)
-		return
-	}
-	auth, verified := cs.verifySignedMutation(socket, payload, EventClientUnblockUserDelta, []string{"userId", "targetUserId", "blockedSince"})
-	if !verified {
-		return
-	}
-	payload["userId"] = auth.UserID
-
-	requestingUser := cs.resolveUsernameFromPayload(payload, "userId")
-	requestingUserID := parseStringField(payload, "userId")
-	sessionID, _ := payload["sessionId"].(string)
-	targetUser := cs.resolveUsernameFromPayload(payload, "targetUserId")
-	targetUserID := parseStringField(payload, "targetUserId")
-	blockedSince := int64(0)
-	if rawBlockedSince, ok := payload["blockedSince"]; ok {
-		switch value := rawBlockedSince.(type) {
-		case float64:
-			blockedSince = int64(value)
-		case int64:
-			blockedSince = value
-		case int:
-			blockedSince = int64(value)
-		}
-	}
-
-	if requestingUserID == "" || requestingUser == "" || targetUserID == "" || targetUser == "" || sessionID == "" {
-		log.Printf("[%s] ✗ Missing fields in unblock delta payload", socketIDStr)
-		emitActionResult(socket, "unblockDelta", false, "invalid_request", "Missing required fields")
-		return
-	}
-
-	if !cs.isSessionAuthorizedForUser(sessionID, requestingUserID) {
-		code, message := cs.getSessionAuthFailure(sessionID, requestingUserID)
-		log.Printf("[%s] ✗ Rejected unblock delta request by %s (%s)", socketIDStr, requestingUser, code)
-		emitActionResult(socket, "unblockDelta", false, code, message)
-		return
-	}
-
-	cs.mu.RLock()
-	delta := make(Messages)
-	for room, roomMessages := range cs.messages {
-		filtered := make([]Message, 0)
-		for _, msg := range roomMessages {
-			if msg.UserID != targetUserID {
-				continue
-			}
-			if blockedSince > 0 && msg.Timestamp < blockedSince {
-				continue
-			}
-			filtered = append(filtered, msg)
-		}
-
-		if len(filtered) == 0 {
-			continue
-		}
-
-		visible := filterMessagesByVisibility(filtered, requestingUserID)
-		if len(visible) > 0 {
-			delta[room] = visible
-		}
-	}
-	cs.mu.RUnlock()
-
-	if len(delta) == 0 {
-		emitActionResult(socket, "unblockDelta", true, "ok", "No message delta")
-		return
-	}
-
-	cs.emitSocketSigned(socket, EventServerMessage, map[string]interface{}{
-		"messages": delta,
-	})
-	emitActionResult(socket, "unblockDelta", true, "ok", "Message delta synced")
-	log.Printf("[%s] ✓ Sent unblock delta to %s for target %s (%d rooms)", socketIDStr, requestingUser, targetUser, len(delta))
 
 }
 

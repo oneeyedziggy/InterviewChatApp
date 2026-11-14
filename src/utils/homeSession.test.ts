@@ -1,16 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ServerMembership } from './serverRegistry';
 
 const gpgMock = vi.hoisted(() => ({
   attemptAutoRelogin: vi.fn(),
   hasValidStoredKeys: vi.fn(),
+  loadKeys: vi.fn(),
   loadKeysAsync: vi.fn(),
-  fetchServerPublicKey: vi.fn(async () => 'server-pub'),
-  updateStoredSessionForUser: vi.fn(async () => {}),
-}));
-
-const serverRegistryMock = vi.hoisted(() => ({
-  loadServerMembershipsAsync: vi.fn(async (): Promise<ServerMembership[]> => []),
+  updateStoredSessionForUser: vi.fn(),
+  fetchServerPublicKey: vi.fn(),
 }));
 
 const identityMapMock = vi.hoisted(() => ({
@@ -18,24 +14,29 @@ const identityMapMock = vi.hoisted(() => ({
 }));
 
 vi.mock('./gpg', () => gpgMock);
-vi.mock('./identityMap', () => identityMapMock);
-vi.mock('./serverRegistry', () => serverRegistryMock);
+vi.mock('./authenticatedTransport', () => ({
+  authenticatedFetch: (url: string, init?: RequestInit) => fetch(url, init),
+}));
+vi.mock('./identityMap', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./identityMap')>()),
+  ...identityMapMock,
+}));
 
 import { apiPath } from './appPaths';
 import {
   restoreSession,
   revalidateSessionIfStale,
-  resetSessionRevalidationThrottle,
-  SESSION_REVALIDATE_INTERVAL_MS,
+  sessionIdPreview,
 } from './homeSession';
 
 describe('homeSession', () => {
   beforeEach(() => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-    vi.spyOn(console, 'error').mockImplementation(() => {});
     vi.clearAllMocks();
-    serverRegistryMock.loadServerMembershipsAsync.mockResolvedValue([]);
-    window.history.replaceState({}, '', '/');
+    localStorage.clear();
+    gpgMock.loadKeysAsync.mockImplementation(async () => ({
+      userId: 'user-a',
+      ...gpgMock.loadKeys(),
+    }));
   });
 
   afterEach(() => {
@@ -43,7 +44,7 @@ describe('homeSession', () => {
   });
 
   it('forces reauth when stored keys are invalid', async () => {
-    gpgMock.loadKeysAsync.mockResolvedValue({ sessionId: 'session-a' });
+    gpgMock.loadKeys.mockReturnValue({ sessionId: 'session-a' });
     gpgMock.hasValidStoredKeys.mockResolvedValue(false);
     const onForceReauth = vi.fn();
 
@@ -56,65 +57,8 @@ describe('homeSession', () => {
     expect(onForceReauth).toHaveBeenCalledTimes(1);
   });
 
-  it('recovers a missing tenant session for a known authoritative membership', async () => {
-    window.history.replaceState({}, '', '/?server=friendly');
-    gpgMock.loadKeysAsync.mockResolvedValue({ username: 'alice', userId: 'account-id' });
-    gpgMock.hasValidStoredKeys.mockResolvedValue(true);
-    serverRegistryMock.loadServerMembershipsAsync.mockResolvedValue([
-      { serverId: 'tenant-id', alias: 'friendly', label: 'Tenant', username: 'alice', userId: 'account-id' },
-    ]);
-    gpgMock.attemptAutoRelogin.mockResolvedValue('recovered-session');
-    const initializeSession = vi.fn();
-    const onForceReauth = vi.fn();
-    await restoreSession({ isCancelled: () => false, initializeSession, onForceReauth });
-    expect(initializeSession).toHaveBeenCalledWith('recovered-session', 'alice');
-    expect(onForceReauth).not.toHaveBeenCalled();
-  });
-
-  it('does not auto-login a missing session for another tenant or account', async () => {
-    window.history.replaceState({}, '', '/?server=tenant-id');
-    gpgMock.loadKeysAsync.mockResolvedValue({ username: 'alice', userId: 'account-id' });
-    gpgMock.hasValidStoredKeys.mockResolvedValue(true);
-    for (const membership of [
-      { serverId: 'other-tenant', label: 'Other', username: 'alice', userId: 'account-id' },
-      { serverId: 'tenant-id', label: 'Tenant', username: 'alice', userId: 'other-account' },
-    ]) {
-      serverRegistryMock.loadServerMembershipsAsync.mockResolvedValue([membership]);
-      const onForceReauth = vi.fn();
-      await restoreSession({ isCancelled: () => false, initializeSession: vi.fn(), onForceReauth });
-      expect(onForceReauth).toHaveBeenCalledOnce();
-    }
-    expect(gpgMock.attemptAutoRelogin).not.toHaveBeenCalled();
-  });
-
-  it('forces reauth after missing-session recovery fails twice', async () => {
-    window.history.replaceState({}, '', '/?server=tenant-id');
-    gpgMock.loadKeysAsync.mockResolvedValue({ username: 'alice', userId: 'account-id' });
-    gpgMock.hasValidStoredKeys.mockResolvedValue(true);
-    serverRegistryMock.loadServerMembershipsAsync.mockResolvedValue([
-      { serverId: 'tenant-id', label: 'Tenant', username: 'alice', userId: 'account-id' },
-    ]);
-    gpgMock.attemptAutoRelogin.mockResolvedValue(null);
-    const onForceReauth = vi.fn();
-    await restoreSession({ isCancelled: () => false, initializeSession: vi.fn(), onForceReauth });
-    expect(gpgMock.attemptAutoRelogin).toHaveBeenCalledTimes(2);
-    expect(onForceReauth).toHaveBeenCalledOnce();
-  });
-
-  it('keeps an unlocked account on the shell when no server is active', async () => {
-    gpgMock.loadKeysAsync.mockResolvedValue({ username: 'alice', userId: 'account-id' });
-    gpgMock.hasValidStoredKeys.mockResolvedValue(true);
-    serverRegistryMock.loadServerMembershipsAsync.mockResolvedValue([
-      { serverId: 'tenant-id', label: 'Tenant', username: 'alice', userId: 'account-id' },
-    ]);
-    const onForceReauth = vi.fn();
-    await restoreSession({ isCancelled: () => false, initializeSession: vi.fn(), onForceReauth });
-    expect(gpgMock.attemptAutoRelogin).not.toHaveBeenCalled();
-    expect(onForceReauth).not.toHaveBeenCalled();
-  });
-
   it('restores the session after a successful verification', async () => {
-    gpgMock.loadKeysAsync.mockResolvedValue({
+    gpgMock.loadKeys.mockReturnValue({
       sessionId: 'session-a',
       username: 'alice',
     });
@@ -137,15 +81,18 @@ describe('homeSession', () => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ sessionId: 'session-a' }),
     });
-    expect(identityMapMock.storeIdentityDirectories).toHaveBeenCalledWith({
-      userDirectory: { 'user-a': 'alice' },
-      currentUserId: 'user-a',
-    });
+    expect(identityMapMock.storeIdentityDirectories).toHaveBeenCalledWith(
+      {
+        userDirectory: { 'user-a': 'alice' },
+        currentUserId: 'user-a',
+      },
+      expect.any(Object),
+    );
     expect(initializeSession).toHaveBeenCalledWith('session-a', 'alice');
   });
 
   it('falls back to auto relogin when server verification fails', async () => {
-    gpgMock.loadKeysAsync.mockResolvedValue({
+    gpgMock.loadKeys.mockReturnValue({
       sessionId: 'session-a',
       username: 'alice',
     });
@@ -169,7 +116,7 @@ describe('homeSession', () => {
   });
 
   it('forces reauth when the server response is not ok and auto relogin does not recover', async () => {
-    gpgMock.loadKeysAsync.mockResolvedValue({
+    gpgMock.loadKeys.mockReturnValue({
       sessionId: 'session-a',
       username: 'alice',
     });
@@ -188,7 +135,7 @@ describe('homeSession', () => {
   });
 
   it('forces reauth when invalid payloads cannot be recovered', async () => {
-    gpgMock.loadKeysAsync.mockResolvedValue({
+    gpgMock.loadKeys.mockReturnValue({
       sessionId: 'session-a',
       username: 'alice',
     });
@@ -210,7 +157,7 @@ describe('homeSession', () => {
   });
 
   it('falls back to auto relogin from the catch path when verification throws', async () => {
-    gpgMock.loadKeysAsync.mockResolvedValue({
+    gpgMock.loadKeys.mockReturnValue({
       sessionId: 'session-a',
       username: 'alice',
     });
@@ -230,7 +177,7 @@ describe('homeSession', () => {
   });
 
   it('skips initialization when the restore operation is cancelled', async () => {
-    gpgMock.loadKeysAsync.mockResolvedValue({
+    gpgMock.loadKeys.mockReturnValue({
       sessionId: 'session-a',
       username: 'alice',
     });
@@ -254,7 +201,7 @@ describe('homeSession', () => {
   });
 
   it('handles invalid server payloads without crashing', async () => {
-    gpgMock.loadKeysAsync.mockResolvedValue({
+    gpgMock.loadKeys.mockReturnValue({
       sessionId: 'session-a',
       username: 'alice',
     });
@@ -277,7 +224,7 @@ describe('homeSession', () => {
   });
 
   it('uses the stored session id when the response has no user id', async () => {
-    gpgMock.loadKeysAsync.mockResolvedValue({
+    gpgMock.loadKeys.mockReturnValue({
       sessionId: 'session-a',
       username: 'alice',
     });
@@ -296,75 +243,157 @@ describe('homeSession', () => {
     });
 
     expect(initializeSession).toHaveBeenCalledWith('session-a', 'alice');
-    expect(identityMapMock.storeIdentityDirectories).not.toHaveBeenCalled();
+    expect(identityMapMock.storeIdentityDirectories).toHaveBeenCalled();
   });
 
-  describe('revalidateSessionIfStale', () => {
-    beforeEach(() => {
-      resetSessionRevalidationThrottle();
+  it('uses the selected membership name without changing the unlock label', async () => {
+    localStorage.setItem('gpg_user_id', 'user-a');
+    localStorage.setItem(
+      'chat_server_memberships_v1',
+      JSON.stringify([
+        {
+          serverId: '',
+          userId: 'user-a',
+          username: 'legacy-name',
+          displayName: 'Server Alice',
+        },
+      ]),
+    );
+    gpgMock.loadKeys.mockReturnValue({
+      sessionId: 'session-a',
+      username: 'unlock-alice',
     });
-
-    it('revalidates once and throttles immediate repeat checks', async () => {
-      gpgMock.loadKeysAsync.mockResolvedValue({
-        sessionId: 'session-a',
-        username: 'alice',
-      });
-      gpgMock.hasValidStoredKeys.mockResolvedValue(true);
-      global.fetch = vi.fn().mockResolvedValue({
-        ok: true,
-        json: async () => ({ valid: true, userId: 'user-a' }),
-      }) as any;
-
-      const options = {
-        isCancelled: () => false,
-        initializeSession: vi.fn(),
-        onForceReauth: vi.fn(),
-      };
-
-      await revalidateSessionIfStale({ ...options, now: 1_000_000 });
-      await revalidateSessionIfStale({ ...options, now: 1_000_500 });
-
-      expect(global.fetch).toHaveBeenCalledTimes(1);
+    gpgMock.hasValidStoredKeys.mockResolvedValue(true);
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ valid: true, userId: 'user-a' }),
     });
+    const initializeSession = vi.fn();
+    await restoreSession({
+      isCancelled: () => false,
+      initializeSession,
+      onForceReauth: vi.fn(),
+    });
+    expect(initializeSession).toHaveBeenCalledWith('session-a', 'Server Alice');
+    expect(gpgMock.updateStoredSessionForUser).toHaveBeenCalledWith(
+      expect.objectContaining({ username: 'unlock-alice', userId: 'user-a' }),
+    );
+  });
 
-    it('revalidates again once the throttle window elapses', async () => {
-      gpgMock.loadKeysAsync.mockResolvedValue({
-        sessionId: 'session-a',
-        username: 'alice',
-      });
-      gpgMock.hasValidStoredKeys.mockResolvedValue(true);
-      global.fetch = vi.fn().mockResolvedValue({
-        ok: true,
-        json: async () => ({ valid: true, userId: 'user-a' }),
-      }) as any;
+  it('does not replace authoritative account identity with a server response', async () => {
+    gpgMock.loadKeys.mockReturnValue({
+      sessionId: 'session-a',
+      username: 'alice',
+    });
+    gpgMock.hasValidStoredKeys.mockResolvedValue(true);
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ valid: true, userId: 'other-account' }),
+    });
+    const initializeSession = vi.fn();
+    const onForceReauth = vi.fn();
+    await restoreSession({
+      isCancelled: () => false,
+      initializeSession,
+      onForceReauth,
+    });
+    expect(initializeSession).not.toHaveBeenCalled();
+    expect(onForceReauth).toHaveBeenCalledOnce();
+  });
 
-      const options = {
-        isCancelled: () => false,
-        initializeSession: vi.fn(),
-        onForceReauth: vi.fn(),
-      };
+  it('only exposes a bounded preview of session IDs', () => {
+    expect(sessionIdPreview()).toBe('(none)');
+    expect(sessionIdPreview('')).toBe('(none)');
+    expect(sessionIdPreview('secret-session-token')).toBe('secr... (20 chars)');
+  });
 
-      await revalidateSessionIfStale({ ...options, now: 2_000_000 });
-      await revalidateSessionIfStale({
-        ...options,
-        now: 2_000_000 + SESSION_REVALIDATE_INTERVAL_MS + 1,
-      });
+  it('skips fresh foreground verification and rechecks after one minute', async () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(100_000);
+    gpgMock.loadKeys.mockReturnValue({
+      sessionId: 'foreground-session',
+      username: 'alice',
+    });
+    gpgMock.hasValidStoredKeys.mockResolvedValue(true);
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ valid: true, userId: 'user-a' }),
+    });
+    const options = {
+      isCancelled: () => false,
+      initializeSession: vi.fn(),
+      onForceReauth: vi.fn(),
+    };
 
+    await restoreSession(options);
+    await revalidateSessionIfStale(options);
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+
+    now.mockReturnValue(160_000);
+    await revalidateSessionIfStale(options);
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+    expect(options.onForceReauth).not.toHaveBeenCalled();
+  });
+
+  it('revalidates when the active server changes even for a fresh session', async () => {
+    gpgMock.loadKeys.mockReturnValue({
+      sessionId: 'tenant-foreground-session',
+      username: 'alice',
+    });
+    gpgMock.hasValidStoredKeys.mockResolvedValue(true);
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ valid: true, userId: 'user-a' }),
+    });
+    const options = {
+      isCancelled: () => false,
+      initializeSession: vi.fn(),
+      onForceReauth: vi.fn(),
+    };
+    const originalUrl = window.location.href;
+    try {
+      await restoreSession(options);
+      window.history.replaceState({}, '', '?server=other');
+      await revalidateSessionIfStale(options);
       expect(global.fetch).toHaveBeenCalledTimes(2);
+      expect(global.fetch).toHaveBeenLastCalledWith(
+        apiPath('/api/auth'),
+        expect.any(Object),
+      );
+    } finally {
+      window.history.replaceState({}, '', originalUrl);
+    }
+  });
+
+  it('coalesces overlapping foreground checks for the same session', async () => {
+    gpgMock.loadKeys.mockReturnValue({
+      sessionId: 'concurrent-foreground-session',
+      username: 'alice',
     });
-
-    it('does nothing when no session is stored', async () => {
-      gpgMock.loadKeysAsync.mockResolvedValue({ username: 'alice' });
-      global.fetch = vi.fn() as any;
-
-      await revalidateSessionIfStale({
-        isCancelled: () => false,
-        initializeSession: vi.fn(),
-        onForceReauth: vi.fn(),
-        now: 3_000_000,
-      });
-
-      expect(global.fetch).not.toHaveBeenCalled();
+    gpgMock.hasValidStoredKeys.mockResolvedValue(true);
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ valid: true, userId: 'user-a' }),
     });
+    const options = {
+      isCancelled: () => false,
+      initializeSession: vi.fn(),
+      onForceReauth: vi.fn(),
+    };
+    await Promise.all([
+      revalidateSessionIfStale(options),
+      revalidateSessionIfStale(options),
+    ]);
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(options.initializeSession).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not verify a cancelled foreground request', async () => {
+    global.fetch = vi.fn();
+    await revalidateSessionIfStale({
+      isCancelled: () => true,
+      initializeSession: vi.fn(),
+      onForceReauth: vi.fn(),
+    });
+    expect(global.fetch).not.toHaveBeenCalled();
   });
 });

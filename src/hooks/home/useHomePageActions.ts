@@ -31,7 +31,9 @@ import {
   getUserIdByUsername,
   getUsernameByUserId,
   requireRoomIdByName,
-  requireUserIdByUsername,
+  requireCurrentUserId as requireUserIdByUsername,
+  getCurrentUserId,
+  requireCurrentUserId,
 } from '../../utils/identityMap';
 import { emitSignedMutation } from '../../utils/socketAuth';
 import { showInPageConfirm } from '../../utils/inPageDialog';
@@ -56,9 +58,7 @@ function focusDraftInput() {
 }
 
 export function useHomePageActions(state: HomePageState) {
-  const currentUserId = state.username
-    ? getUserIdByUsername(state.username) || ''
-    : '';
+  const currentUserId = getCurrentUserId() || '';
 
   const roomNameExists = (roomName: string) =>
     state.roomList.some(
@@ -166,7 +166,9 @@ export function useHomePageActions(state: HomePageState) {
         return;
       }
       if (roomNameExists(roomName)) {
-        alert('A room with that name already exists. Please choose another name.');
+        alert(
+          'A room with that name already exists. Please choose another name.',
+        );
         return;
       }
       if (!state.username) {
@@ -180,6 +182,8 @@ export function useHomePageActions(state: HomePageState) {
         alert('Unable to create room. Please log in again and retry.');
         return;
       }
+      // Prefer the authoritative keys.userId; fall back to an existing local
+      // mapping (never mint a new one) for legacy accounts.
       const userId = keys.userId || getUserIdByUsername(state.username);
       if (!userId) {
         alert('Unable to create room. Please log in again and retry.');
@@ -222,7 +226,9 @@ export function useHomePageActions(state: HomePageState) {
       state.setNewRoomName('');
     } catch (error) {
       console.error('[RoomCreate] Failed to submit room creation', error);
-      alert('Unable to create room. Please try again. If the problem continues, log in again.');
+      alert(
+        'Unable to create room. Please try again. If the problem continues, log in again.',
+      );
     }
   };
 
@@ -285,8 +291,8 @@ export function useHomePageActions(state: HomePageState) {
   };
 
   const handleMessageUser = (targetUser: string) => {
-    if (!state.username) return;
-    const dmRoomId = getDmRoomId(state.username, targetUser);
+    if (!currentUserId || !targetUser) return;
+    const dmRoomId = getDmRoomId(currentUserId, targetUser);
     state.setLeftRoomsState((prev) => {
       const next = new Set(prev);
       next.delete(dmRoomId);
@@ -349,14 +355,14 @@ export function useHomePageActions(state: HomePageState) {
     const activeSocket = (window as any).__socket || state.getSocket();
     if (!keys?.publicKey || !activeSocket || !state.username) return false;
 
-    const storedMetadata = loadStoredKeyMetadataForUser(state.username);
+    const storedMetadata = loadStoredKeyMetadataForUser(keys.username);
     if (!storedMetadata?.privateKeyEncrypted) {
       alert('Missing encrypted private key for this account.');
       return false;
     }
 
     const passwordIsValid = await unlockStoredPrivateKeyForUser(
-      state.username,
+      keys.username,
       password,
     );
     if (!passwordIsValid) {
@@ -365,9 +371,7 @@ export function useHomePageActions(state: HomePageState) {
     }
 
     try {
-      const targetUserId = getUsernameByUserId(targetUser)
-        ? targetUser
-        : requireUserIdByUsername(targetUser);
+      const targetUserId = targetUser;
 
       const userPubKeys = loadUserPublicKeyEntries() || {};
       const targetPublicKey = userPubKeys[targetUserId]?.publicKey;
@@ -380,7 +384,7 @@ export function useHomePageActions(state: HomePageState) {
 
       const blockedUsers = getBlockedUserExportsForCurrentUser();
       const accountPackage = {
-        username: state.username,
+        username: keys.username,
         privateKey: storedMetadata.privateKeyEncrypted,
         publicKey: keys.publicKey,
         serverPublicKey: keys.serverPublicKey,
@@ -399,7 +403,8 @@ export function useHomePageActions(state: HomePageState) {
         return false;
       }
 
-      const fromUserId = requireUserIdByUsername(state.username);
+      const fromUserId = keys.userId;
+      if (!fromUserId) return false;
       void emitSignedMutation(activeSocket, {
         event: SOCKET_EVENTS.CLIENT_SEND_PUBLIC_KEY,
         payload: {
@@ -436,36 +441,9 @@ export function useHomePageActions(state: HomePageState) {
   };
 
   const handleUnblockUser = (targetUser: string) => {
-    const blockedAt = unblockUser(targetUser);
+    unblockUser(targetUser);
     state.setBlockedUsersState(getBlockedUsers());
     console.log('[UserList] Unblocked user', targetUser);
-
-    void (async () => {
-      const activeSocket = (window as any).__socket || state.getSocket();
-      const keys = await loadKeysAsync();
-      if (!activeSocket || !state.username || !keys?.sessionId) {
-        return;
-      }
-
-      const userId = requireUserIdByUsername(state.username);
-      const targetUserId = requireUserIdByUsername(targetUser);
-      void emitSignedMutation(activeSocket, {
-        event: SOCKET_EVENTS.CLIENT_UNBLOCK_USER_DELTA,
-        payload: {
-          userId,
-          sessionId: keys.sessionId,
-          targetUserId,
-          blockedSince: blockedAt ?? 0,
-        },
-        userId,
-        sessionId: keys.sessionId,
-        claims: {
-          userId,
-          targetUserId,
-          blockedSince: blockedAt ?? 0,
-        },
-      });
-    })();
   };
 
   const handleRequestAccess = (
@@ -562,7 +540,8 @@ export function useHomePageActions(state: HomePageState) {
       return;
     }
 
-    const userId = requireUserIdByUsername(state.username);
+    const userId = keys.userId;
+    if (!userId) return;
     const roomId = requireRoomIdByName(state.currentRoom);
     void emitSignedMutation(socket, {
       event: SOCKET_EVENTS.CLIENT_DELETE_MESSAGE,

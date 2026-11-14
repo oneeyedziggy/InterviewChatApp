@@ -80,7 +80,7 @@ func (cs *ChatServer) handleRequestAccess(socket wsrt.ServerSocket, data interfa
 	}
 	if err := cs.store.QueueAccessGrantRequest(requestingUserID, originalSenderID, originalRoomID, messageTimestamp, time.Now().Unix()); err != nil {
 		log.Printf("[%s] Failed to persist access request: %v", socketIDStr, err)
-		emitActionResult(socket, "accessRequest", false, "server_error", "Unable to queue access request")
+		emitActionResult(socket, "accessRequest", false, "persistence_failed", "Unable to queue access request")
 		return
 	}
 

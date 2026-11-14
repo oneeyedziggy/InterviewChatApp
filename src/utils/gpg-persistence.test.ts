@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { brokerSetPrivateKey } from './privateKeyBroker';
 
 const brokerKeys = vi.hoisted(() => new Map<string, string>());
 vi.mock('./privateKeyBroker', () => ({
@@ -59,6 +60,23 @@ describe('key and tenant session persistence', () => {
     await expect(refreshedPage.loadKeysForUserAsync('alice')).resolves.toEqual(
       keys,
     );
+  });
+
+  it('restores a lost worker key copy from the page memory cache', async () => {
+    const gpg = await import('./gpg');
+    await gpg.storeKeys(keys, 'password');
+    brokerKeys.clear();
+    vi.mocked(brokerSetPrivateKey).mockClear();
+
+    await gpg.warmPrivateKeyBroker();
+    expect(brokerSetPrivateKey).toHaveBeenCalledWith('alice', 'private-key');
+    expect(brokerKeys.get('alice')).toBe('private-key');
+    brokerKeys.clear();
+    vi.mocked(brokerSetPrivateKey).mockClear();
+
+    await gpg.warmPrivateKeyBroker();
+    expect(brokerSetPrivateKey).toHaveBeenCalledWith('alice', 'private-key');
+    expect(brokerKeys.get('alice')).toBe('private-key');
   });
 
   it('does not reuse another tenant session or server public key', async () => {

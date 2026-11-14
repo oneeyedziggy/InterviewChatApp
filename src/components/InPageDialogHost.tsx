@@ -8,16 +8,15 @@ import {
   showInPageAlert,
 } from '@/utils/inPageDialog';
 
-type DialogState = InPageDialogRequest | null;
-
 export const InPageDialogHost = () => {
-  const [dialog, setDialog] = useState<DialogState>(null);
+  const [dialogs, setDialogs] = useState<InPageDialogRequest[]>([]);
+  const dialog = dialogs[0] || null;
 
   useEffect(() => {
     const onDialog = (event: Event) => {
       const custom = event as CustomEvent<InPageDialogRequest>;
       if (!custom?.detail) return;
-      setDialog(custom.detail);
+      setDialogs((previous) => [...previous, custom.detail]);
     };
 
     const originalAlert = window.alert;
@@ -36,14 +35,14 @@ export const InPageDialogHost = () => {
   const isConfirm = useMemo(() => dialog?.kind === 'confirm', [dialog]);
 
   const closeAlert = () => {
-    setDialog(null);
+    setDialogs((previous) => previous.slice(1));
   };
 
   const closeConfirm = (accepted: boolean) => {
     if (dialog?.id) {
       resolveInPageConfirm(dialog.id, accepted);
     }
-    setDialog(null);
+    setDialogs((previous) => previous.slice(1));
   };
 
   if (!dialog) return null;
@@ -85,7 +84,7 @@ export const InPageDialogHost = () => {
                   className="app-primary-button"
                   onClick={() => closeConfirm(true)}
                 >
-                  Confirm
+                  {dialog.confirmLabel || 'Confirm'}
                 </button>
               </>
             ) : (

@@ -6,10 +6,14 @@ import { useHomeSessionLifecycle } from './useHomeSessionLifecycle';
 const mocks = vi.hoisted(() => ({
   restoreSession: vi.fn(),
   revalidateSessionIfStale: vi.fn(),
+  warmPrivateKeyBroker: vi.fn(),
   initializeHomeSocket: vi.fn(),
 }));
 
 vi.mock('../../utils/homeSession', () => ({ ...mocks }));
+vi.mock('../../utils/gpg', () => ({
+  warmPrivateKeyBroker: mocks.warmPrivateKeyBroker,
+}));
 vi.mock('../../utils/homeSocketInitializer', () => ({
   initializeHomeSocket: mocks.initializeHomeSocket,
 }));
@@ -55,6 +59,14 @@ describe('useHomeSessionLifecycle', () => {
     await waitFor(() => expect(mocks.initializeHomeSocket).toHaveBeenCalledTimes(1));
     await act(async () => { window.dispatchEvent(new Event('focus')); });
     expect(mocks.revalidateSessionIfStale).toHaveBeenCalledTimes(1);
+    expect(mocks.warmPrivateKeyBroker).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(mocks.revalidateSessionIfStale).toHaveBeenCalledTimes(2);
+    expect(mocks.warmPrivateKeyBroker).toHaveBeenCalledTimes(2);
+    await act(async () => { window.dispatchEvent(new Event('pagehide')); });
+    expect(mocks.warmPrivateKeyBroker).toHaveBeenCalledTimes(3);
     expect(socket.disconnect).not.toHaveBeenCalled();
     expect(setSocket).not.toHaveBeenCalled();
     expect(mocks.initializeHomeSocket).toHaveBeenCalledTimes(1);

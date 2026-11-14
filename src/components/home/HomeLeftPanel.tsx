@@ -138,6 +138,7 @@ export function HomeLeftPanel() {
               cursor: 'pointer',
               minWidth: 0,
               fontSize: '12px',
+              overflowWrap: 'anywhere',
             }}
             onClick={() => {
               if (room !== currentRoom) {
@@ -185,9 +186,10 @@ export function HomeLeftPanel() {
         defaultTopSize={80}
         top={
           <div className="flex h-full min-h-0 flex-col">
-            <div id="roomSelection" className="flex-1">
+            <div id="roomSelection" className="flex-1 min-h-0">
               <div
                 style={{
+                  height: '100%',
                   overflowY: 'auto',
                   border: '1px solid var(--app-border)',
                 }}

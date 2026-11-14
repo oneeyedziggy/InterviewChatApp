@@ -19,7 +19,14 @@ import (
 )
 
 type ChatServer struct {
+	registrationMu sync.Mutex
+	serverID string
+	usernameNamespace string
+	usernameClaims map[string]UsernameClaim
+	usernameRequests map[string]usernameRateWindow
+	usernameProofs map[string]time.Time
 	sessionCache           *Cache
+	auth                   *authStore
 	userCache              *Cache
 	messages               Messages
 	rooms                  []string
@@ -84,7 +91,7 @@ func NewChatServer(storePath string) *ChatServer {
 	return newChatServer(storePath, nil, "")
 }
 
-func newChatServer(storePath string, suppliedKeyRing *crypto.KeyRing, suppliedPublicKey string) *ChatServer {
+func newChatServer(storePath string, suppliedKeyRing *crypto.KeyRing, suppliedPublicKey string, suppliedNamespace ...string) *ChatServer {
 	if storePath == "" {
 		storePath = resolveSQLiteStorePath()
 	}
@@ -218,6 +225,20 @@ func newChatServer(storePath string, suppliedKeyRing *crypto.KeyRing, suppliedPu
 		roomCreatedAt:          roomCreatedAt,
 		userJoinedAt:           userJoinedAt,
 		pendingLeaveByUser:     make(map[string]int64),
+	}
+	cs.serverID = DefaultServerID
+	cs.auth, err = newAuthStore(store.(*SQLiteStore))
+	if err != nil {
+		panic(fmt.Errorf("initialize authentication store: %w", err))
+	}
+	namespace := ""
+	if len(suppliedNamespace)>0 { namespace=suppliedNamespace[0] }
+	cs.usernameNamespace, err = store.UsernameNamespace(namespace)
+	if err != nil { panic(fmt.Errorf("load username namespace: %w", err)) }
+	cs.usernameClaims, err = store.UsernameClaims()
+	if err != nil { panic(fmt.Errorf("load username claims: %w", err)) }
+	for userID, claim := range cs.usernameClaims {
+		cs.usernameHashes[claim.UsernameHash] = userID
 	}
 
 	for room, roomID := range cs.roomIDs {

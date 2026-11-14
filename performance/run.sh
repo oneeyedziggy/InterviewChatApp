@@ -51,7 +51,9 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-if [[ ! -x "$PERFORMANCE_DIR/bin/k6" ]]; then
+if [[ ! -x "$PERFORMANCE_DIR/bin/k6" ]] || ! "$PERFORMANCE_DIR/bin/k6" run \
+  --no-usage-report --summary-mode=disabled \
+  "$PERFORMANCE_DIR/xk6-signedauth/canonical-smoke.js" >/dev/null 2>&1; then
   "$PERFORMANCE_DIR/build-k6.sh"
 fi
 

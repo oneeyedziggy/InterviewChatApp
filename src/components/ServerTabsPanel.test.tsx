@@ -1,3 +1,6 @@
+vi.mock('../utils/authenticatedTransport', () => ({
+  authenticatedFetch: (url: string, init?: RequestInit) => fetch(url, init),
+}));
 import {
   act,
   fireEvent,
@@ -27,9 +30,11 @@ vi.mock('../utils/serverJoining', () => ({ joinServerFromInvite: vi.fn() }));
 vi.mock('../utils/serverRegistry', () => ({
   loadServerMemberships: () => [
     { serverId: 'one', label: 'First Server', shorthand: 'FS' },
+    { serverId: 'two', label: '🚀 Launch Pad' },
   ],
   loadServerMembershipsAsync: async () => [
     { serverId: 'one', label: 'First Server', shorthand: 'FS' },
+    { serverId: 'two', label: '🚀 Launch Pad' },
   ],
   serverMembershipsChangedEvent: 'memberships-changed',
   removeServerMembership: vi.fn(),
@@ -110,7 +115,7 @@ describe('ServerTabsPanel', () => {
   });
 
   it.each(['absolute', 'relative'])(
-    'joins a valid %s invite instead of creating',
+    'opens the join-as dialog for a valid %s invite without creating early',
     async (kind) => {
       const input = await openDialog();
       const path = '/login?invite=code&server=joined';
@@ -123,13 +128,12 @@ describe('ServerTabsPanel', () => {
       await userEvent.click(
         screen.getByRole('button', { name: 'Join server' }),
       );
-      expect(joinServerFromInvite).toHaveBeenCalledWith({
-        serverId: 'joined',
-        inviteCode: 'code',
-        serverLabel: '',
-      });
+      expect(
+        await screen.findByRole('dialog', { name: 'Join server as' }),
+      ).toBeInTheDocument();
+      expect(joinServerFromInvite).not.toHaveBeenCalled();
       expect(createServerForCurrentUser).not.toHaveBeenCalled();
-      expect(window.location.search).toBe('?server=joined');
+      expect(window.location.search).toBe('');
     },
   );
 
@@ -176,20 +180,42 @@ describe('ServerTabsPanel', () => {
     expect(input).toBeEnabled();
   });
 
-  it('toggles labels while preserving full accessible names', async () => {
+  it('shows surrogate-safe abbreviations only when collapsed', async () => {
     render(<ServerTabsPanel />);
     await screen.findByText('First Server');
     await userEvent.click(
-      screen.getByRole('button', { name: 'Show server abbreviations' }),
+      screen.getByRole('button', { name: 'Collapse servers' }),
     );
     expect(
       screen.getByRole('button', { name: 'First Server' }),
     ).toHaveTextContent('FS');
     expect(screen.queryByText('First Server')).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: '🚀 Launch Pad' }),
+    ).toHaveTextContent('🚀');
     await userEvent.click(
-      screen.getByRole('button', { name: 'Show server names' }),
+      screen.getByRole('button', { name: 'Expand servers' }),
     );
     expect(screen.getByText('First Server')).toBeInTheDocument();
+  });
+
+  it('closes the tab menu on outside pointer down and on Escape', async () => {
+    render(<ServerTabsPanel />);
+    const menuButton = await screen.findByRole('button', {
+      name: 'Actions for First Server',
+    });
+    await userEvent.click(menuButton);
+    expect(
+      screen.getByRole('menuitem', { name: 'Leave server' }),
+    ).toBeInTheDocument();
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole('menuitem')).not.toBeInTheDocument();
+    await userEvent.click(menuButton);
+    expect(
+      screen.getByRole('menuitem', { name: 'Leave server' }),
+    ).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('menuitem')).not.toBeInTheDocument();
   });
 
   it('offers Leave server from the ellipsis menu for an inactive tab', async () => {
@@ -201,7 +227,9 @@ describe('ServerTabsPanel', () => {
     await userEvent.click(
       await screen.findByRole('button', { name: 'Actions for First Server' }),
     );
-    await userEvent.click(screen.getByRole('button', { name: 'Leave server' }));
+    await userEvent.click(
+      screen.getByRole('menuitem', { name: 'Leave server' }),
+    );
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
     expect(window.confirm).toHaveBeenCalledOnce();

@@ -1,12 +1,16 @@
 import { apiPath } from '@/utils/appPaths';
+import { authenticatedFetch } from './authenticatedTransport';
 import {
   attemptAutoRelogin,
-  fetchServerPublicKey,
   hasValidStoredKeys,
   loadKeysAsync,
   updateStoredSessionForUser,
 } from './gpg';
-import { storeIdentityDirectories } from './identityMap';
+import {
+  captureIdentityScope,
+  getServerDisplayName,
+  storeIdentityDirectories,
+} from './identityMap';
 import { loadServerMembershipsAsync } from './serverRegistry';
 
 type InitializeSession = (
@@ -20,22 +24,42 @@ type RestoreSessionOptions = {
   onForceReauth: () => void;
 };
 
-export const sessionIdPreview = (value?: string) =>
-  value ? `${value.slice(0, 8)}…(len ${value.length})` : '<empty>';
+const SESSION_REVALIDATION_INTERVAL_MS = 60_000;
+let lastVerifiedSession:
+  | { authPath: string; sessionId: string; at: number }
+  | undefined;
+const foregroundVerifications = new Map<string, Promise<void>>();
 
-const activeServerIdFromUrl = () =>
-  typeof window === 'undefined'
-    ? ''
-    : new URLSearchParams(window.location.search).get('server') || '';
+export const sessionIdPreview = (sessionId?: string): string =>
+  sessionId
+    ? `${sessionId.slice(0, 4)}... (${sessionId.length} chars)`
+    : '(none)';
 
-const attemptAutoReloginWithRetry = async (): Promise<string | null> => {
-  const firstAttempt = await attemptAutoRelogin();
-  if (firstAttempt) {
-    return firstAttempt;
+export const revalidateSessionIfStale = async (
+  options: RestoreSessionOptions,
+): Promise<void> => {
+  const keys = await loadKeysAsync();
+  if (options.isCancelled()) return;
+  if (
+    lastVerifiedSession?.authPath === apiPath('/api/auth') &&
+    lastVerifiedSession.sessionId === keys?.sessionId &&
+    Date.now() - lastVerifiedSession.at < SESSION_REVALIDATION_INTERVAL_MS
+  ) {
+    return;
   }
-
-  console.warn('[Home] Auto-relogin failed once; retrying once before re-auth');
-  return attemptAutoRelogin();
+  const verificationKey = JSON.stringify([
+    apiPath('/api/auth'),
+    keys?.sessionId,
+  ]);
+  const pendingVerification = foregroundVerifications.get(verificationKey);
+  if (pendingVerification) return pendingVerification;
+  const foregroundVerification = restoreSession(options);
+  foregroundVerifications.set(verificationKey, foregroundVerification);
+  try {
+    await foregroundVerification;
+  } finally {
+    foregroundVerifications.delete(verificationKey);
+  }
 };
 
 export const restoreSession = async ({
@@ -45,25 +69,15 @@ export const restoreSession = async ({
 }: RestoreSessionOptions): Promise<void> => {
   const storedKeys = await loadKeysAsync();
   const keysValid = await hasValidStoredKeys();
-  console.log('[Home] restoreSession snapshot:', {
-    activeServerId: activeServerIdFromUrl(),
-    username: storedKeys?.username,
-    userId: storedKeys?.userId,
-    sessionId: sessionIdPreview(storedKeys?.sessionId),
-    hasPrivateKey: !!storedKeys?.privateKey,
-    keysValid,
-  });
+  const authPath = apiPath('/api/auth');
+  const identityScope = {
+    ...captureIdentityScope(),
+    accountUserId: storedKeys?.userId || '',
+  };
+  const cancelled = () => isCancelled() || authPath !== apiPath('/api/auth');
+  if (cancelled()) return;
 
   if (!keysValid) {
-    console.warn(
-      '[Home] Forcing re-auth: no valid unlocked private key for the current account',
-      {
-        reason: storedKeys
-          ? 'private key present but failed openpgp.readPrivateKey validation'
-          : 'loadKeysAsync() returned null (missing username/metadata/cached private key)',
-        username: storedKeys?.username,
-      },
-    );
     onForceReauth();
     return;
   }
@@ -72,61 +86,33 @@ export const restoreSession = async ({
     // An unlocked account with no server memberships stays on the home shell
     // so the user can create or join a server.
     const memberships = await loadServerMembershipsAsync();
-    const activeServerId = activeServerIdFromUrl().trim();
-    if (memberships.length === 0 || !activeServerId) {
-      console.log(
-        '[Home] No sessionId and no server memberships yet; staying on home shell',
-      );
+    if (memberships.length === 0) {
       return;
     }
-    const membership = memberships.find(
-      (entry) => entry.userId === storedKeys?.userId &&
-        (entry.serverId === activeServerId || entry.alias === activeServerId),
-    );
-    if (membership && storedKeys) {
-      try {
-        const newSessionId = await attemptAutoReloginWithRetry();
-        if (isCancelled()) return;
-        if (newSessionId) {
-          initializeSession(newSessionId, storedKeys.username);
-          return;
-        }
-      } catch (error) {
-        console.warn('[Home] Missing tenant session recovery failed:', error);
-      }
-    }
-    if (isCancelled()) return;
-    console.warn(
-      '[Home] Forcing re-auth: account has server memberships but no sessionId for this server',
-      { activeServerId: activeServerIdFromUrl(), memberships },
-    );
     onForceReauth();
     return;
   }
 
+  const displayName = getServerDisplayName(storedKeys.username, identityScope);
+
   try {
-    const resp = await fetch(apiPath('/api/auth'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sessionId: storedKeys.sessionId }),
-    });
+    const resp = await authenticatedFetch(
+      authPath,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId: storedKeys.sessionId }),
+      },
+      storedKeys,
+    );
 
     if (!resp.ok) {
-      console.warn('[Home] /api/auth request failed; attempting auto-relogin', {
-        status: resp.status,
-        activeServerId: activeServerIdFromUrl(),
-        sessionId: sessionIdPreview(storedKeys.sessionId),
-      });
-      const newSessionId = await attemptAutoReloginWithRetry();
-      if (newSessionId && !isCancelled()) {
-        console.log('[Home] Auto-relogin succeeded after /api/auth failure:', {
-          newSessionId: sessionIdPreview(newSessionId),
-        });
-        initializeSession(newSessionId, storedKeys.username);
+      console.warn('[Home] /api/auth request failed; attempting auto-relogin');
+      const newSessionId = await attemptAutoRelogin();
+      if (cancelled()) return;
+      if (newSessionId) {
+        initializeSession(newSessionId, displayName);
       } else {
-        console.warn(
-          '[Home] Forcing re-auth: /api/auth request failed and auto-relogin did not produce a session',
-        );
         onForceReauth();
       }
       return;
@@ -134,106 +120,56 @@ export const restoreSession = async ({
 
     const data = await resp.json();
     if (!data || !data.valid) {
-      console.warn(
-        '[Home] Session invalid on server; attempting auto-relogin',
-        {
-          activeServerId: activeServerIdFromUrl(),
-          sessionId: sessionIdPreview(storedKeys.sessionId),
-          serverResponse: data,
-        },
-      );
-      const newSessionId = await attemptAutoReloginWithRetry();
-      if (newSessionId && !isCancelled()) {
-        console.log(
-          '[Home] Auto-relogin succeeded after server rejected sessionId:',
-          { newSessionId: sessionIdPreview(newSessionId) },
-        );
-        initializeSession(newSessionId, storedKeys.username);
+      console.warn('[Home] Session invalid on server; attempting auto-relogin');
+      const newSessionId = await attemptAutoRelogin();
+      if (cancelled()) return;
+      if (newSessionId) {
+        initializeSession(newSessionId, displayName);
       } else {
-        console.warn(
-          '[Home] Forcing re-auth: /api/auth reported the session invalid and auto-relogin did not produce a session',
-        );
+        console.warn('[Home] Auto-relogin failed; forcing manual re-login');
         onForceReauth();
       }
       return;
     }
 
-    if (!isCancelled()) {
-      if (data.userId && storedKeys.username) {
-        storeIdentityDirectories({
-          userDirectory: { [data.userId]: storedKeys.username },
-          currentUserId: data.userId,
-        });
-        const activeServerId = activeServerIdFromUrl();
-        let serverPublicKey = storedKeys.serverPublicKey;
-        if (activeServerId && !serverPublicKey) {
-          serverPublicKey = await fetchServerPublicKey();
-        }
-        await updateStoredSessionForUser({
-          username: storedKeys.username,
-          sessionId: storedKeys.sessionId,
-          userId: data.userId,
-          serverPublicKey,
-        });
+    if (!cancelled()) {
+      if (
+        !storedKeys.userId ||
+        (data.userId && data.userId !== storedKeys.userId)
+      ) {
+        onForceReauth();
+        return;
       }
-      initializeSession(storedKeys.sessionId, storedKeys.username);
+      await updateStoredSessionForUser({
+        username: storedKeys.username,
+        sessionId: storedKeys.sessionId,
+        userId: storedKeys.userId,
+        serverPublicKey: storedKeys.serverPublicKey,
+        serverId: identityScope.serverId,
+      });
+      if (cancelled()) return;
+      lastVerifiedSession = {
+        authPath,
+        sessionId: storedKeys.sessionId,
+        at: Date.now(),
+      };
+      storeIdentityDirectories(
+        {
+          userDirectory: { [storedKeys.userId]: displayName },
+          currentUserId: storedKeys.userId,
+        },
+        identityScope,
+      );
+      initializeSession(storedKeys.sessionId, displayName);
     }
   } catch (err) {
-    console.error(
-      '[Home] Failed to verify session with server (network/exception); attempting auto-relogin:',
-      err,
-    );
-    const newSessionId = await attemptAutoReloginWithRetry();
-    if (newSessionId && !isCancelled()) {
-      console.log('[Home] Auto-relogin succeeded after /api/auth exception:', {
-        newSessionId: sessionIdPreview(newSessionId),
-      });
-      initializeSession(newSessionId, storedKeys.username);
+    console.error('[Home] Failed to verify session with server:', err);
+    const newSessionId = await attemptAutoRelogin();
+    if (cancelled()) return;
+    if (newSessionId) {
+      initializeSession(newSessionId, displayName);
     } else {
-      console.warn(
-        '[Home] Forcing re-auth: /api/auth request threw and auto-relogin did not produce a session',
-      );
       onForceReauth();
     }
   }
-};
-
-// The server slides a session's idle window on every authenticated call, so a
-// foreground check only needs to run after the tab has been idle for a while.
-export const SESSION_REVALIDATE_INTERVAL_MS = 5 * 60 * 1000;
-
-let lastSessionRevalidationAt = 0;
-
-export const resetSessionRevalidationThrottle = (): void => {
-  lastSessionRevalidationAt = 0;
-};
-
-/**
- * Re-confirm the stored session when the user returns to the tab.
- *
- * Throttled so returning focus repeatedly costs no extra requests; an invalid
- * session falls back to auto-relogin and finally to the login page.
- */
-export const revalidateSessionIfStale = async (options: {
-  isCancelled: () => boolean;
-  initializeSession: InitializeSession;
-  onForceReauth: () => void;
-  now?: number;
-}): Promise<void> => {
-  const now = options.now ?? Date.now();
-  if (now - lastSessionRevalidationAt < SESSION_REVALIDATE_INTERVAL_MS) {
-    return;
-  }
-  lastSessionRevalidationAt = now;
-
-  const storedKeys = await loadKeysAsync();
-  if (!storedKeys?.sessionId) {
-    return;
-  }
-
-  await restoreSession({
-    isCancelled: options.isCancelled,
-    initializeSession: options.initializeSession,
-    onForceReauth: options.onForceReauth,
-  });
 };

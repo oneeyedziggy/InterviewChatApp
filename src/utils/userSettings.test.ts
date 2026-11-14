@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const loadUserSettings = async () => {
+async function loadUserSettings() {
   return import('./userSettings');
-};
+}
 
 describe('userSettings', () => {
   beforeEach(() => {

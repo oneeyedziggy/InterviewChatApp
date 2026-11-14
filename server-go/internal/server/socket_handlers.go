@@ -322,6 +322,13 @@ func (cs *ChatServer) verifySignedMutation(
 	requiredClaims []string,
 ) (socketMutationAuth, bool) {
 	socketIDStr := string(socket.ID())
+	if cs.auth != nil {
+		if verified, ok := raw["auth"].(verifiedSocketAuth); ok && verified.auth.Event == expectedEvent {
+			return verified.auth, true
+		}
+		emitActionResult(socket, expectedEvent, false, "unauthorized", "Signed v2 request required")
+		return socketMutationAuth{}, false
+	}
 	authRaw, ok := raw["auth"].(map[string]interface{})
 	if !ok {
 		log.Printf("[%s] ✗ Missing signed auth envelope for %s", socketIDStr, expectedEvent)
@@ -827,7 +834,7 @@ func (cs *ChatServer) isSessionAuthorizedForUser(sessionID, userID string) bool 
 	}
 
 	// Touch keeps an actively used session alive without any dedicated refresh call.
-	storedUserID, _, exists := cs.sessionCache.Touch(sessionID)
+	storedUserID, _, exists := cs.lookupAuthSession(sessionID, true)
 	if !exists || storedUserID == "" {
 		return false
 	}
@@ -899,7 +906,7 @@ func (cs *ChatServer) getSessionAuthFailure(sessionID, userID string) (string, s
 		return "invalid_request", "Missing authentication fields"
 	}
 
-	storedUserID, exists := cs.sessionCache.Get(sessionID)
+	storedUserID, _, exists := cs.lookupAuthSession(sessionID, false)
 	if !exists || storedUserID == "" {
 		log.Printf("[auth] ✗ Unknown/expired session: sessionId=%s claimedUserId=%q (session cache size=%d)", sessionIDPreview(sessionID), userID, cs.sessionCache.Len())
 		return "session_expired", "Session expired"
@@ -944,6 +951,9 @@ func (cs *ChatServer) SetupSocketHandlers(sio *wsrt.Server) {
 
 	// Register per-socket connection handler
 	defaultNsp.OnConnection(func(socket wsrt.ServerSocket) {
+		if cs.auth != nil {
+			socket = &authenticatedSocket{ServerSocket: socket, server: cs}
+		}
 		defer func() {
 			if r := recover(); r != nil {
 				log.Printf("✗ PANIC in OnConnection handler: %v", r)
@@ -1003,8 +1013,6 @@ func (cs *ChatServer) SetupSocketHandlers(sio *wsrt.Server) {
 		socket.OnEvent(EventClientSendPublicKey, func(data interface{}) { cs.handleSendPublicKey(socket, data, defaultNsp) })
 
 		socket.OnEvent(EventClientIdentityDirectoryRefresh, func(data interface{}) { cs.handleIdentityDirectoryRefresh(socket, data, defaultNsp) })
-
-		socket.OnEvent(EventClientUnblockUserDelta, func(data interface{}) { cs.handleUnblockUserDelta(socket, data, defaultNsp) })
 
 		socket.OnEvent(EventClientRequestInitialData, func(data interface{}) { cs.handleRequestInitialData(socket, data, defaultNsp) })
 
