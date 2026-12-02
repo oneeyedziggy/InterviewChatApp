@@ -11,6 +11,7 @@ const homeRoomsMock = vi.hoisted(() => ({
 let homeRoomsState: HomeRoomsContextValue | null = null;
 
 vi.mock('../../contexts/home/useHomePageSelectors', () => homeRoomsMock);
+vi.mock('../../modules/catalog', () => ({ fetchPluginCatalog: async () => ({ plugins: [] }) }));
 
 vi.mock('../../utils/dmRooms', () => ({
   isDmRoom: (room: string) => room.startsWith('@dmid:'),
@@ -92,6 +93,8 @@ describe('HomeLeftPanel', () => {
     expect(homeRoomsState?.setNewRoomName).toHaveBeenCalledWith('');
 
     await user.click(screen.getByRole('button', { name: /make new room/i }));
+    expect(homeRoomsState?.makeNewRoom).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Create room' }));
     expect(homeRoomsState?.makeNewRoom).toHaveBeenCalledTimes(1);
   });
 

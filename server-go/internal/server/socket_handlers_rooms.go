@@ -14,6 +14,9 @@ import (
 )
 
 func (cs *ChatServer) handleNewRoom(socket wsrt.ServerSocket, data interface{}, defaultNsp *wsrt.Namespace) {
+	cs.roomCreationMu.Lock()
+	defer cs.roomCreationMu.Unlock()
+
 	socketIDStr := string(socket.ID())
 	log.Printf("[%s] ===== CLIENT_NEW_ROOM EVENT (per-socket) ======", socketIDStr)
 	log.Printf("[%s] Received room name: %+v (type: %T)", socketIDStr, data, data)
@@ -23,7 +26,18 @@ func (cs *ChatServer) handleNewRoom(socket wsrt.ServerSocket, data interface{}, 
 		log.Printf("[%s] ✗ Invalid room payload format (strict mode requires object payload)", socketIDStr)
 		return
 	}
-	auth, verified := cs.verifySignedMutation(socket, payload, EventClientNewRoom, []string{"roomNameCiphertext", "roomNameHash", "roomDirectoryUpdatedAt"})
+	requiredClaims := []string{"roomNameCiphertext", "roomNameHash", "roomDirectoryUpdatedAt"}
+	moduleID := parseStringField(payload, "moduleId")
+	moduleDigest := parseStringField(payload, "moduleDigest")
+	moduleParams := parseStringField(payload, "moduleParamsCiphertext")
+	if moduleID != "" || moduleDigest != "" || moduleParams != "" {
+		requiredClaims = append(requiredClaims, "moduleId", "moduleDigest", "moduleParamsCiphertext")
+		if !pluginIDPattern.MatchString(moduleID) || !pluginDigestPattern.MatchString(moduleDigest) || len(moduleParams) > 256*1024 {
+			emitActionResult(socket, "newRoom", false, "invalid_display", "Invalid room display metadata")
+			return
+		}
+	}
+	auth, verified := cs.verifySignedMutation(socket, payload, EventClientNewRoom, requiredClaims)
 	if !verified {
 		return
 	}
@@ -135,7 +149,16 @@ func (cs *ChatServer) handleNewRoom(socket wsrt.ServerSocket, data interface{}, 
 		emitActionResult(socket, "newRoom", false, "persistence_failed", "Unable to confirm room persistence")
 		return
 	}
-
+	if created && moduleID != "" {
+		store, ok := cs.store.(interface { SaveRoomDisplay(RoomDisplay) error })
+		if !ok || store.SaveRoomDisplay(RoomDisplay{RoomID:roomID, ModuleID:moduleID, Digest:moduleDigest, ParamsCiphertext:moduleParams, CreatedBy:requestingUserID}) != nil {
+			if err := cs.rollbackCreatedRoom(roomID, formattedRoom); err != nil {
+				log.Printf("[%s] ✗ Failed to roll back room after display binding failure: %v", socketIDStr, err)
+			}
+			emitActionResult(socket, "newRoom", false, "display_persistence_failed", "Unable to save the room display")
+			return
+		}
+	}
 	if userAID, userBID, ok := parseDMParticipants(formattedRoom); ok {
 		for _, participantID := range []string{userAID, userBID} {
 			payload := map[string]interface{}{
@@ -178,6 +201,41 @@ func (cs *ChatServer) handleNewRoom(socket wsrt.ServerSocket, data interface{}, 
 	}
 	log.Printf("[%s] ✓ SERVER_NEW_ROOM sent", socketIDStr)
 
+}
+
+func (cs *ChatServer) rollbackCreatedRoom(roomID, roomName string) error {
+	cs.mu.Lock()
+	if cs.roomsByID[roomID] != roomName {
+		cs.mu.Unlock()
+		return nil
+	}
+	delete(cs.messages, roomName)
+	delete(cs.roomsByID, roomID)
+	delete(cs.roomNameCiphertexts, roomID)
+	delete(cs.roomDirectoryUpdatedAt, roomID)
+	delete(cs.roomMembers, roomID)
+	delete(cs.roomCreators, roomID)
+	delete(cs.roomCreatedAt, roomID)
+	for name, id := range cs.roomIDs {
+		if id == roomID {
+			delete(cs.roomIDs, name)
+		}
+	}
+	for hash, id := range cs.roomNameHashes {
+		if id == roomID {
+			delete(cs.roomNameHashes, hash)
+		}
+	}
+	rooms := cs.rooms[:0]
+	for _, name := range cs.rooms {
+		if name != roomName {
+			rooms = append(rooms, name)
+		}
+	}
+	cs.rooms = rooms
+	messagesForSave, roomsForSave, usersForSave, keysForSave := cs.snapshotStateForSaveLocked()
+	cs.mu.Unlock()
+	return cs.saveState(messagesForSave, roomsForSave, usersForSave, keysForSave)
 }
 
 func (cs *ChatServer) handleRequestRoomData(socket wsrt.ServerSocket, data interface{}, defaultNsp *wsrt.Namespace) {

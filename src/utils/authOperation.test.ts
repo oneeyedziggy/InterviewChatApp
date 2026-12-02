@@ -11,6 +11,15 @@ import {
 } from './authOperation';
 
 describe('authOperation', () => {
+  it('does not open global retry dialogs for background failures', async () => {
+    dialogs.showInPageAlert.mockClear();
+    dialogs.showInPageConfirm.mockClear();
+    const perform=vi.fn(async()=>({value:'missing',outcome:{success:false,code:'not_found'}}));
+    expect(await runAuthOperation(perform,{interactive:false})).toBe('missing');
+    expect(dialogs.showInPageConfirm).not.toHaveBeenCalled();
+    expect(dialogs.showInPageAlert).not.toHaveBeenCalled();
+  });
+
   it('keeps a stable operation ID during bounded automatic retries', async () => {
     dialogs.showInPageConfirm.mockResolvedValue(false);
     const perform = vi.fn(async (_operationId: string) => ({

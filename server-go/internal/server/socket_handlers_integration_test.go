@@ -401,6 +401,56 @@ func TestSocketHandlersIntegrationNewRoom(t *testing.T) {
 	}
 }
 
+func TestNewRoomRollsBackWhenDisplayBindingFails(t *testing.T) {
+	cs := newIntegrationTestServer(t)
+	fake, _, _ := newRegisteredFakeSocket(t, cs)
+
+	signer := newTestUserSigner(t, "user-1", "session-1")
+	cs.userPubKeys[signer.userID] = signer.publicKey
+	cs.sessionCache.Set(signer.sessionID, signer.userID)
+
+	roomHash := "hash-room-with-unapproved-display"
+	updatedAt := time.Now().UTC().UnixMilli()
+	digest := strings.Repeat("a", 64)
+	payload := map[string]interface{}{
+		"roomNameCiphertext":     "cipher-room-with-unapproved-display",
+		"roomNameHash":           roomHash,
+		"roomDirectoryUpdatedAt": updatedAt,
+		"moduleId":               "calendar@1",
+		"moduleDigest":           digest,
+		"moduleParamsCiphertext": "encrypted-params",
+	}
+	signedPayload := signer.signMutationPayload(t, EventClientNewRoom, payload, map[string]string{
+		"roomNameCiphertext":     payload["roomNameCiphertext"].(string),
+		"roomNameHash":           roomHash,
+		"roomDirectoryUpdatedAt": fmt.Sprintf("%d", updatedAt),
+		"moduleId":               "calendar@1",
+		"moduleDigest":           digest,
+		"moduleParamsCiphertext": "encrypted-params",
+	}, time.Now().UnixMilli(), uuid.NewString())
+
+	fake.invokeEvent(t, EventClientNewRoom, signedPayload)
+
+	if len(cs.rooms) != 0 {
+		t.Fatalf("failed display binding left room in memory: %v", cs.rooms)
+	}
+	_, persistedRooms, _, _, _, _, _, _, _, _, _, _, err := cs.store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(persistedRooms) != 0 {
+		t.Fatalf("failed display binding left persisted room: %v", persistedRooms)
+	}
+	result, ok := fake.lastEmitFor(EventServerActionResult)
+	if !ok {
+		t.Fatal("expected failed room action result")
+	}
+	resultPayload, ok := result.args[0].(map[string]interface{})
+	if !ok || resultPayload["success"] != false || resultPayload["code"] != "display_persistence_failed" {
+		t.Fatalf("unexpected room action result: %+v", result.args[0])
+	}
+}
+
 func TestSocketHandlersIntegrationRequestRoomDataDMBootstrap(t *testing.T) {
 	cs := newIntegrationTestServer(t)
 	fake, _, _ := newRegisteredFakeSocket(t, cs)

@@ -12,6 +12,7 @@ import { registerPresenceHandler } from './handlers/presence';
 import { registerPublicKeyHandler } from './handlers/publicKey';
 import { registerServerMessageHandler } from './handlers/serverMessage';
 import { registerVoteUpdateHandler } from './handlers/voteUpdate';
+import { registerModuleEventHandler } from './handlers/moduleEvents';
 
 export const initializeHomeSocket = async (
   args: InitSocketArgs,
@@ -49,6 +50,7 @@ export const initializeHomeSocket = async (
   registerActionResultHandler(ctx, on);
   registerInitialDataHandler(ctx, on);
   registerServerMessageHandler(ctx, on);
+  registerModuleEventHandler(ctx, on);
   registerNewRoomHandler(ctx, on);
   registerIdentityRefreshHandler(ctx, on);
   registerPresenceHandler(ctx, on);

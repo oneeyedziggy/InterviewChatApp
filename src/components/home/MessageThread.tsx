@@ -15,9 +15,14 @@ import { getRoomIdByName, getRoomNameByRoomId } from '../../utils/identityMap';
 import { styled } from 'styled-components';
 import { ConfirmPopover } from '../ConfirmPopover';
 import { AppModal } from '../AppModal';
+import { MessageSecurityInfoDialog } from './MessageSecurityInfoDialog';
 import { ContextMenuItem, ContextMenuSurface } from '../styled/ContextMenu';
 import { SOCKET_EVENTS, FEATURES } from '../../constants';
-import { type Messages, type Message } from '../../types/types';
+import {
+  type Message,
+  type MessageSecurityInfo,
+  type Messages,
+} from '../../types/types';
 import { canUserViewMessage } from '../../utils/messages';
 import { loadKeysAsync } from '../../utils/gpg';
 import { emitSignedMutation } from '../../utils/socketAuth';
@@ -211,6 +216,8 @@ const isSameMessageRun = (
 
 const MessageWithReplies = ({
   message,
+  securityInfo,
+  getLocallyVerifiedMessageSecurityInfo,
   allMessages,
   childrenByParent,
   room,
@@ -239,6 +246,12 @@ const MessageWithReplies = ({
   onToggleExpanded,
 }: {
   message: Message;
+  /** MLS-only: locally verified receipt details for this row's optional menu item. */
+  securityInfo?: MessageSecurityInfo;
+  /** MLS-only: resolve local verification evidence for nested replies. */
+  getLocallyVerifiedMessageSecurityInfo?: (
+    message: Message,
+  ) => MessageSecurityInfo | undefined;
   allMessages: Message[];
   childrenByParent: Map<number, Message[]>;
   room: string;
@@ -306,6 +319,7 @@ const MessageWithReplies = ({
   const [actionMenuAnchor, setActionMenuAnchor] = useState<DOMRect | null>(
     null,
   );
+  const [isSecurityInfoOpen, setIsSecurityInfoOpen] = useState(false);
   const [userContextMenuAnchor, setUserContextMenuAnchor] =
     useState<DOMRect | null>(null);
   const [pendingSendKeyConfirm, setPendingSendKeyConfirm] = useState<{
@@ -1249,7 +1263,9 @@ const MessageWithReplies = ({
 
         {!isDeletedMessage &&
           !isSystemMessage &&
-          (onReply || (isOwnNonSystemMessage && (onEdit || onDelete))) && (
+          (onReply ||
+            (isOwnNonSystemMessage && (onEdit || onDelete)) ||
+            securityInfo) && (
             <div
               style={{
                 marginLeft: 'auto',
@@ -1342,12 +1358,30 @@ const MessageWithReplies = ({
                         Delete
                       </ContextMenuItem>
                     )}
+                    {securityInfo && (
+                      <ContextMenuItem
+                        type="button"
+                        onClick={() => {
+                          closeActionMenu();
+                          setIsSecurityInfoOpen(true);
+                        }}
+                      >
+                        Security info
+                      </ContextMenuItem>
+                    )}
                   </ContextMenuSurface>,
                   document.body,
                 )}
             </div>
           )}
       </div>
+
+      {securityInfo && isSecurityInfoOpen && (
+        <MessageSecurityInfoDialog
+          info={securityInfo}
+          onClose={() => setIsSecurityInfoOpen(false)}
+        />
+      )}
 
       {hasReplies && (
         <div
@@ -1408,6 +1442,12 @@ const MessageWithReplies = ({
 
                   <MessageWithReplies
                     message={reply}
+                    securityInfo={getLocallyVerifiedMessageSecurityInfo?.(
+                      reply,
+                    )}
+                    getLocallyVerifiedMessageSecurityInfo={
+                      getLocallyVerifiedMessageSecurityInfo
+                    }
                     allMessages={allMessages}
                     childrenByParent={childrenByParent}
                     room={room}
@@ -1467,6 +1507,7 @@ const MessageThreadCard = ({
   editingMessageTimestamp,
   socket,
   onLoadOlder,
+  getLocallyVerifiedMessageSecurityInfo,
 }: {
   messages: Message[];
   allMessages: Message[];
@@ -1515,6 +1556,10 @@ const MessageThreadCard = ({
   editingMessageTimestamp?: number;
   socket?: Socket;
   onLoadOlder?: () => void;
+  /** MLS-only: resolve local verification evidence for each message row. */
+  getLocallyVerifiedMessageSecurityInfo?: (
+    message: Message,
+  ) => MessageSecurityInfo | undefined;
 }) => {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const threadAreaRef = useRef<HTMLDivElement | null>(null);
@@ -1800,6 +1845,10 @@ const MessageThreadCard = ({
             >
               <MessageWithReplies
                 message={message}
+                securityInfo={getLocallyVerifiedMessageSecurityInfo?.(message)}
+                getLocallyVerifiedMessageSecurityInfo={
+                  getLocallyVerifiedMessageSecurityInfo
+                }
                 allMessages={allMessages}
                 childrenByParent={childrenByParent}
                 room={currentRoom}
@@ -1912,6 +1961,10 @@ export const renderMessageThread = (
   editingMessageTimestamp?: number,
   socket?: Socket,
   onLoadOlder?: () => void,
+  // MLS-only: normal chat omits this lookup; never use server-provided claims as evidence.
+  getLocallyVerifiedMessageSecurityInfo?: (
+    message: Message,
+  ) => MessageSecurityInfo | undefined,
 ) => {
   const resolvedRoom =
     (currentRoom && messages[currentRoom] && currentRoom) ||
@@ -1957,6 +2010,9 @@ export const renderMessageThread = (
         editingMessageTimestamp={editingMessageTimestamp}
         socket={socket}
         onLoadOlder={onLoadOlder}
+        getLocallyVerifiedMessageSecurityInfo={
+          getLocallyVerifiedMessageSecurityInfo
+        }
       />
     );
   }

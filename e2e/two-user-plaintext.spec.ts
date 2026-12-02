@@ -11,7 +11,7 @@ const usersPanel = (page: Page) =>
   });
 const roomsPanel = (page: Page) =>
   page.getByRole('complementary', { name: 'Rooms panel', exact: true });
-const thread = (page: Page) => page.locator('.app-message-thread-card');
+const thread = (page: Page) => page.frameLocator('iframe[title="Text display plugin"]').locator('.app-message-thread-card');
 const roomButton = (page: Page, name: string) =>
   roomsPanel(page).getByRole('button', {
     name: new RegExp(

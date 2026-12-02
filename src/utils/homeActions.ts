@@ -16,6 +16,7 @@ import {
   requireRoomIdByName,
   requireCurrentUserId,
 } from '../utils/identityMap';
+import { isSendBlocked } from './mls/trustState';
 
 type SetMessages = Dispatch<SetStateAction<Messages>>;
 
@@ -23,6 +24,8 @@ export const doSendAction = async ({
   socket,
   userDraftMessage,
   currentRoom,
+  serverAudience,
+  roomMemberIds,
   editingMessageTimestamp,
   editingMessageId,
   blockedUsers,
@@ -36,6 +39,8 @@ export const doSendAction = async ({
   socket: Socket | undefined;
   userDraftMessage: string;
   currentRoom: string;
+  serverAudience: string;
+  roomMemberIds: string[];
   editingMessageTimestamp: number | undefined;
   editingMessageId: string | undefined;
   blockedUsers: string[];
@@ -52,7 +57,14 @@ export const doSendAction = async ({
   console.log('[doSend] Socket ID:', socket?.id);
   console.log('[doSend] Username:', username);
   console.log('[doSend] Current room:', currentRoom);
-  console.log('[doSend] Message content:', userDraftMessage);
+
+  // Reuse manifest trust warnings, but still encrypt and send via msg-v2 below.
+  if (isSendBlocked(serverAudience, roomMemberIds)) {
+    window.alert(
+      "Sending is paused until the room's identity warning is resolved.",
+    );
+    return;
+  }
 
   // Try to get socket from window if not available
   const activeSocket = socket || (window as any).__socket;

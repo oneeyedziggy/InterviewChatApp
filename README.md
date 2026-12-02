@@ -59,7 +59,11 @@ cd server-go
 ### Local build / dev
 
 - Install client dependencies: `npm install`
-- Build the deployable client + server bundle: `./buildDeployArtifact.sh`
+  - Windows and WSL can share one checkout. npm installs native packages (esbuild, Rspack, lightningcss, ...) only for the OS running it, so `postinstall` ([scripts/install-cross-platform-native.mjs](scripts/install-cross-platform-native.mjs)) restores the Windows and Linux x64 variants at the lockfile versions, verified against lockfile integrity. It runs only inside WSL or on Windows with WSL installed; set `CROSS_PLATFORM_NATIVE=0` to skip it.
+- Client HMR: `npm run dev:client` or `npm run dev` (Rsbuild, port 3100; API/WebSocket proxy defaults to Go port 3001). Experimental MLS is off; add `-- --mls` to build and allow it.
+- Go hot reload: `npm run dev:server` (pinned Air); normal Go entry: `npm start`. Experimental MLS is off unless started with `-mls` (`npm start -- -mls`) or `MLS_ENABLED=1`. See [MLS status](docs/mls-implementation-status.md#enabling-mls).
+- Rebuild app-owned plugin bundles: `node scripts/build-builtin-plugins.mjs`
+- Build the deployable client + server bundle: `./buildDeployArtifact.sh` (MLS excluded; `MLS_ENABLED=1 ./buildDeployArtifact.sh` includes it and requires the toolchain in `mls-wasm/README.md`)
 - Start the Go server locally from `server-go/` with `./start.sh`
 - Open the app at `http://localhost:3001/`
 
@@ -84,11 +88,30 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-The command builds a root-mounted Next static export with `APP_BASE_PATH` empty.
-It uses webpack in a new `.e2e-build-*` workspace, copying current source and build/type-check
-configuration and linking installed dependencies, so the shared `.next` cache is untouched.
-Type checking remains enabled. Playwright serves the generated export from that temporary
-workspace, then removes it after teardown. The existing `out/` export is not replaced.
+The command builds a root-mounted Rsbuild SPA with `APP_BASE_PATH` empty in a fresh
+OS temporary directory, linking installed dependencies. Go serves the isolated build
+and falls back to its entry document for client routes. Shared build output is untouched.
+Run `npx tsc --noEmit --incremental false` separately for type checking.
+
+Fresh MLS assets require the pinned Rust/Cargo and wasm-bindgen toolchain documented
+in `mls-wasm/README.md`. For a display-only regression with existing assets, explicitly
+use `node e2e/run.mjs --use-existing-mls e2e/plugin-text-display.spec.ts`; this does not
+verify a fresh crypto-wrapper build and does not change production build requirements.
+
+### Room Plugins
+
+Text and Tile World are app-pinned display plugins running in a restricted QuickJS
+WebAssembly VM. The trusted shell owns keys, transport, plugin consent and the composer;
+its passive display iframe never executes uploaded scripts. Plugins bundle/generate
+assets and publish gzip artifacts; browser networking and resource-loading tags are
+not guest capabilities. Links require trusted user activation.
+
+See [developer contract](docs/plugin-developer-spec.md),
+[host requirements](docs/room-module-spec-v1.md) and
+[future WebRTC requirements](docs/webrtc-plugin-spec.md). WebRTC is not implemented.
+Uploads default disabled. Operator policy is `MODULE_UPLOADS`, with explicit
+`MODULE_ADMIN_USER_IDS` and optional `MODULE_TRUSTED_PUBLISHERS`; approval does not
+enable code for another user or grant an app-trust badge.
 
 Playwright runs one scenario with no retries and two independent Chromium contexts, service
 workers enabled, and strict server signature verification unchanged. Alice and Bob create their
@@ -127,6 +150,144 @@ and send/receive/history handlers with serially isolated client storage and simu
 Go tests cover signed mutations, room IDs, metadata, persistence, and DM participant checks
 against temporary SQLite. Fake sockets do not establish actual network delivery or rendering;
 the browser smoke test covers those paths with real account registration and invitations.
+
+### Experimental MLS Setup
+
+See [MLS implementation status](docs/mls-implementation-status.md) for what
+is wired into the app, the MLS-only file inventory, and remaining rollout work.
+
+The application provisions a persistent browser MLS device, publishes its
+signed device manifest, and uploads compatible KeyPackages. The home page
+holds the device owner lock and checks KeyPackage inventory
+periodically while connected. Maintenance failures are reported with a manual
+retry; another tab waits for ownership rather than accessing the same state.
+The experimental DM message-session service supports authenticated device
+invitations, Welcome acceptance, encrypted send/retry, and ordered receive,
+but the normal chat UI still uses the existing encryption path. Membership
+policy, trust lifecycle, message rendering, and Security info integration
+remain incomplete; MLS is not enabled for real
+chat messages. The browser runtime is generated from the pinned Rust crate and
+is not committed. Rust 1.100.0 with the
+`wasm32-unknown-unknown` target and `wasm-bindgen-cli` 0.2.126 are required.
+
+Cached device manifests are bound to the identity key that verified them.
+Approving a changed key pauses sending until its manifest is verified; an
+existing device that can still unlock its MLS state can re-sign its previously
+verified list with the new key.
+Legacy caches without that binding must be reverified against the server.
+If the earlier signing key is unavailable and the chain cannot be verified,
+verification remains blocked rather than silently trusting the old list.
+Rotating account keys may also leave existing encrypted MLS state inaccessible;
+account-key rotation and state recovery are not yet integrated.
+Manifest synchronization and publication use a shared per-server browser
+lock to prevent tabs from overwriting newer verified state.
+The experimental DM receiver preserves missing-counter ranges and reconciles
+them when delayed, authenticated messages arrive; gap records and MLS state
+are saved atomically. Encrypted messages also report epoch-scoped counters
+seen by other devices. These are participant reports, not proof that the
+referenced messages exist. Discrepancies are persisted and reconciled as
+messages arrive, but neither kind of indicator is wired into normal chat.
+An experimental timeline model orders confirmed messages by server sequence,
+positions those indicators at their authenticated anchors, and places
+unconfirmed sends afterward. It is not yet connected to the chat UI.
+New experimental message IDs include the authenticated user as well as the
+device, epoch, and counter; older experimental envelopes remain readable unless
+their IDs collided across users.
+Older experimental clients cannot read the new IDs or seen-vector field.
+The receive verifier currently requires the sender device to be active in the
+latest trusted manifest, so delayed messages from a subsequently revoked
+device cannot yet be recovered safely. Authenticated revocation ordering is
+needed before this can support offline delivery across revocations.
+Before a new experimental send, every current group device must match a
+trusted active-device manifest. Retries also check the ciphertext's original
+epoch roster; if that roster is unavailable, the retry remains blocked.
+Callers must synchronize participant manifests before sending. This local check
+does not establish authenticated revocation ordering or complete the trust
+lifecycle. Experimental sends, invitations, and retries hold the same
+per-server lock as manifest synchronization and publication through
+transmission, preventing those updates from racing the local trust checks.
+Experimental received messages now persist the verified sender-manifest
+fingerprint and sequence, epoch membership count, and local receipt time for a
+public-only Security info view. Records saved before this evidence existed
+remain readable, but cannot provide that view; the normal chat menu is not
+wired to MLS yet. Trust is labeled as it was at receipt, not as a current
+identity verification.
+
+The server retains references to claimed KeyPackages to prevent reuse on upload
+retry. On upgrade, available packages are backfilled, but packages already
+claimed before this reference history existed cannot be reconstructed. Older
+experimental device packages lack the capabilities needed for the new DM binding.
+Device bootstrap uploads compatible packages and replenishes them periodically
+without changing the active lease. Compatible-package selection must be used
+when messaging is integrated.
+The experimental MLS delivery service retains application and conditional-commit
+references for idempotent retries after log pruning or restart. Application
+upgrade backfill covers retained log entries only; messages pruned before this
+upgrade cannot be reconstructed. Commit recovery requires the updated server;
+older commits cannot be backfilled. References grow with sent messages and
+conditional commits.
+DM invitation claims target only the required devices and are atomic when any
+required KeyPackage is missing. This experimental client requires a server
+that advertises targeted-claim support.
+MLS request results are server-signed and verified; strict-mode clients require
+an updated server that signs them.
+`npm run build -- --mls` and `npm run dev -- --mls` (or either with
+`MLS_ENABLED=1`) build the runtime automatically; run
+`npm run build:mls-wasm` to build it directly. Without the flag, builds skip it
+and need no Rust toolchain. The server must also be started
+with `-mls` or `MLS_ENABLED=1` for clients to run MLS device setup.
+
+With Chromium installed, run the isolated same-profile ownership check from
+the repository root:
+
+```sh
+node src/utils/mls/owner.browser.mjs
+```
+
+After `npm run build:mls-wasm`, run the encrypted state-store, device bootstrap,
+and experimental DM-session browser checks. The latter covers Welcome-based
+join without pre-join history, send retry with the same operation ID, stale
+epoch re-encryption, ordered receive, and recovery of persisted messages and
+gap records after failed saves or acknowledgements. It also checks
+multi-device seen reports, colliding device IDs, and legacy envelopes:
+
+```sh
+node src/utils/mls/stateStore.browser.mjs
+node src/utils/mls/deviceSession.browser.mjs
+```
+
+The [Wasm wrapper instructions](mls-wasm/README.md) also cover its synthetic
+group-operation browser check. None of these checks establishes production
+readiness.
+
+For an isolated real Go server and Chromium check of experimental MLS
+invitations, offline catch-up across a device Add, rejection and retry of a
+test-only membership policy, an additional device joining without pre-join
+history and sending, manual resend after disconnection, and history restoration
+after reload, run:
+
+```sh
+npm run test:e2e -- mls-live
+```
+
+The test uses the experimental message service and a narrowly scoped test-only
+Add validator; it does not establish a production membership policy or enable
+MLS in the normal chat UI.
+
+### Proposed Automerge E2EE State Sync
+
+The [Automerge architecture plan](docs/automerge-plan.md) proposes a
+client-authoritative synchronization layer for encrypted chat, collaborative
+documents, and calendars. It uses one Automerge document per scope, with
+signed and encrypted operation envelopes. Clients verify authorship and
+application policy before merging changes, and use snapshots plus ordered
+catch-up to synchronize peers.
+
+This is a design proposal, not implemented application behavior. Normal chat
+currently uses `msg-v2`; MLS remains a separate experiment and is not connected
+to normal chat messages. The proposal still requires implementation and
+validation of key distribution, trusted administration, policy enforcement,
+transport, persistence, and recovery from excluded operations.
 
 ### Server Key Rotation
 

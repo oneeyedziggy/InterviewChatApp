@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HomeCenterPanel } from './HomeCenterPanel';
+import * as identities from '../../utils/identityMap';
 
 const composerMock = vi.hoisted(() => ({
   useHomeComposer: vi.fn(),
@@ -11,6 +12,18 @@ let composerState: any = null;
 
 const presenceMock = vi.hoisted(() => ({
   useHomePresence: vi.fn(),
+}));
+
+const mlsMock = vi.hoisted(() => ({
+  syncManifests: vi.fn(),
+}));
+
+const ownerMock = vi.hoisted(() => ({
+  useMlsDeviceOwner: vi.fn(),
+}));
+
+const gateMock = vi.hoisted(() => ({
+  fetchServerMlsEnabled: vi.fn(),
 }));
 
 let presenceState: any = null;
@@ -29,17 +42,38 @@ vi.mock('./MessageThread', () => ({
     (renderMessageThreadMock as (...input: unknown[]) => unknown)(...args),
 }));
 
+vi.mock('../../modules/RoomPluginSurface', () => ({
+  RoomPluginSurface: ({ messages, scope, renderThread, composer }: {
+    messages: unknown[]; scope:{roomId:string}; renderThread: (selected: unknown[]) => React.ReactNode; composer:React.ReactNode;
+  }) => <div data-testid="plugin-context" data-room-id={scope.roomId}>{renderThread(messages)}{composer}</div>,
+}));
+
+vi.mock('../../utils/mls/manifestClient', () => mlsMock);
+vi.mock('../../hooks/home/useMlsDeviceOwner', () => ownerMock);
+vi.mock('../../utils/mls/featureGate', () => gateMock);
+vi.mock('../../utils/gpg', () => ({
+  loadKeysAsync: vi.fn(async () => null),
+  loadUserPublicKeyEntries: vi.fn(() => null),
+}));
+
 describe('HomeCenterPanel', () => {
   beforeEach(() => {
+    window.history.replaceState({}, '', '/?server=server-1');
+    localStorage.setItem('gpg_user_id', 'alice');
+    mlsMock.syncManifests.mockReset();
+    mlsMock.syncManifests.mockResolvedValue(new Map());
+    ownerMock.useMlsDeviceOwner.mockReturnValue({ error: false, retry: vi.fn() });
+    gateMock.fetchServerMlsEnabled.mockResolvedValue(true);
     composerState = {
       chatValues: { general: [] },
       currentRoom: 'general',
+      roomMembers: { general: new Set(['bob']) },
       username: 'alice',
       blockedUsers: [],
       replyingTo: undefined,
       editingMessageTimestamp: undefined,
       editingMessageId: undefined,
-      socket: { connected: true },
+      socket: { connected: true, request: vi.fn() },
       userDraftMessage: '',
       handleRequestAccess: vi.fn(),
       handleGrantAccess: vi.fn(),
@@ -68,6 +102,7 @@ describe('HomeCenterPanel', () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.clearAllMocks();
   });
 
@@ -78,6 +113,56 @@ describe('HomeCenterPanel', () => {
     expect(screen.getByRole('button', { name: /send/i })).toBeInTheDocument();
     expect(screen.getByPlaceholderText('Type something')).toBeInTheDocument();
     expect(renderMessageThreadMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('updates the display context when an existing room name resolves to its server ID', () => {
+    const resolve = vi.spyOn(identities, 'requireRoomIdByName').mockReturnValue('general');
+    const { rerender } = render(<HomeCenterPanel />);
+    expect(screen.getByTestId('plugin-context')).toHaveAttribute('data-room-id', 'general');
+    resolve.mockReturnValue('server-room-id');
+    rerender(<HomeCenterPanel />);
+    expect(screen.getByTestId('plugin-context')).toHaveAttribute('data-room-id', 'server-room-id');
+  });
+
+  // MLS setup and trust coverage, not an MLS composer test.
+  it('synchronizes manifests for the current room members and account server', async () => {
+    render(<HomeCenterPanel />);
+
+    await vi.waitFor(() => {
+      expect(mlsMock.syncManifests).toHaveBeenCalledTimes(1);
+    });
+
+    const [args] = mlsMock.syncManifests.mock.calls[0];
+    expect(args.serverAudience).toBe('server-1');
+    expect(args.userIds).toEqual(['alice', 'bob']);
+    expect(typeof args.getIdentity).toBe('function');
+    expect(ownerMock.useMlsDeviceOwner).toHaveBeenLastCalledWith(
+      'server-1', 'alice', composerState.socket, true,
+    );
+  });
+
+  it('skips MLS device setup and manifest checks when the server has MLS disabled', async () => {
+    gateMock.fetchServerMlsEnabled.mockResolvedValue(false);
+    render(<HomeCenterPanel />);
+
+    await vi.waitFor(() => {
+      expect(gateMock.fetchServerMlsEnabled).toHaveBeenCalled();
+    });
+    await Promise.resolve();
+    expect(mlsMock.syncManifests).not.toHaveBeenCalled();
+    expect(ownerMock.useMlsDeviceOwner).not.toHaveBeenCalledWith(
+      expect.anything(), expect.anything(), expect.anything(), true,
+    );
+  });
+
+  it('reports device maintenance failure and allows a manual retry', async () => {
+    const retry = vi.fn();
+    ownerMock.useMlsDeviceOwner.mockReturnValue({ error: true, retry });
+    const user = userEvent.setup();
+    render(<HomeCenterPanel />);
+    expect(screen.getByRole('alert')).toHaveTextContent('Current chat is unaffected');
+    await user.click(screen.getByRole('button', { name: 'Retry device setup' }));
+    expect(retry).toHaveBeenCalledOnce();
   });
 
   it('shows reply/edit state and byte counter when over the warning limit', async () => {

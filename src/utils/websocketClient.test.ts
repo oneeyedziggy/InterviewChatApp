@@ -115,6 +115,74 @@ describe('websocketClient', () => {
     expect(FakeWebSocket.instances).toHaveLength(1);
   });
 
+  it('does not queue an MLS message while disconnected, including during signing', async () => {
+    let finishSigning!: (auth: { operationId: string; sequence: number }) => void;
+    authMocks.signTransportRequest.mockImplementation(() => new Promise((resolve) => {
+      finishSigning = resolve;
+    }));
+    const socket = connectWebSocket('http://localhost');
+    const wire = FakeWebSocket.instances[0];
+    await expect(socket.request!('clientMlsSend', {})).rejects.toThrow('Reconnect and retry manually');
+    wire.readyState = FakeWebSocket.OPEN;
+    wire.onopen?.();
+    const pending = socket.request!('clientMlsSend', {}, { operationId: 'message-operation' });
+    await vi.waitFor(() => expect(authMocks.signTransportRequest).toHaveBeenCalledOnce());
+    wire.readyState = FakeWebSocket.CLOSED;
+    socket.connect();
+    const replacement = FakeWebSocket.instances[1];
+    replacement.readyState = FakeWebSocket.OPEN;
+    replacement.onopen?.();
+    finishSigning({ operationId: 'message-operation', sequence: 1 });
+    await expect(pending).rejects.toThrow('Reconnect and retry manually');
+    expect(wire.send).not.toHaveBeenCalled();
+    expect(replacement.send).not.toHaveBeenCalled();
+    socket.disconnect();
+  });
+
+  it('reports an offline MLS emit without queuing it', () => {
+    const socket = connectWebSocket('http://localhost');
+    const wire = FakeWebSocket.instances[0];
+    const onError = vi.fn();
+    socket.on('error', onError);
+    socket.emit('clientMlsSend', {});
+    expect(onError).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'MlsDisconnectedError' }),
+    );
+    wire.readyState = FakeWebSocket.OPEN;
+    wire.onopen?.();
+    expect(wire.send).not.toHaveBeenCalled();
+    socket.disconnect();
+  });
+
+  it('does not send an MLS request queued behind another request after reconnecting', async () => {
+    let finishSigning!: (auth: { operationId: string; sequence: number }) => void;
+    authMocks.signTransportRequest.mockImplementation(() => new Promise((resolve) => {
+      finishSigning = resolve;
+    }));
+    const socket = connectWebSocket('http://localhost');
+    const wire = FakeWebSocket.instances[0];
+    wire.readyState = FakeWebSocket.OPEN;
+    wire.onopen?.();
+    const first = socket.request!('clientMlsAcquireLease', {}, { operationId: 'lease-operation' });
+    await vi.waitFor(() => expect(authMocks.signTransportRequest).toHaveBeenCalledOnce());
+    const pending = socket.request!('clientMlsSend', {}, { operationId: 'message-operation' });
+    wire.readyState = FakeWebSocket.CLOSED;
+    socket.connect();
+    const replacement = FakeWebSocket.instances[1];
+    replacement.readyState = FakeWebSocket.OPEN;
+    replacement.onopen?.();
+    finishSigning({ operationId: 'lease-operation', sequence: 1 });
+    await vi.waitFor(() => expect(replacement.send).toHaveBeenCalledOnce());
+    replacement.receive('authOperationResult', {
+      operationId: 'lease-operation', sequence: 1, success: true,
+    });
+    await first;
+    await expect(pending).rejects.toThrow('Reconnect and retry manually');
+    expect(authMocks.signTransportRequest).toHaveBeenCalledOnce();
+    expect(replacement.send).toHaveBeenCalledOnce();
+    socket.disconnect();
+  });
+
   it('signs reads and only accepts a verified sequence-matched acknowledgement', async () => {
     let sequence = 0;
     authMocks.signTransportRequest.mockImplementation(async (args) => ({
@@ -169,6 +237,78 @@ describe('websocketClient', () => {
       success: true,
     });
     await vi.waitFor(() => expect(wire.send).toHaveBeenCalledTimes(2));
+    socket.disconnect();
+  });
+
+  it('resolves a request with the action result tagged with its operation', async () => {
+    authMocks.signTransportRequest.mockImplementation(async (args) => ({
+      operationId: args.operationId,
+      sequence: 7,
+      signature: 'signature',
+    }));
+    const socket = connectWebSocket('http://localhost');
+    const wire = FakeWebSocket.instances[0];
+    wire.readyState = FakeWebSocket.OPEN;
+    wire.onopen?.();
+    const pending = socket.request!('clientMlsAcquireLease', { deviceId: 'd' }, {
+      operationId: 'operation-mls-000001',
+    });
+    await vi.waitFor(() => expect(wire.send).toHaveBeenCalledOnce());
+    wire.receive('serverActionResult', {
+      operationId: 'operation-other-0001',
+      action: 'clientMlsAcquireLease',
+      success: true,
+      lease: 1,
+    });
+    wire.receive('serverActionResult', {
+      operationId: 'operation-mls-000001',
+      action: 'clientMlsAcquireLease',
+      success: true,
+      lease: 2,
+    });
+    wire.receive('authOperationResult', {
+      operationId: 'operation-mls-000001',
+      sequence: 7,
+      success: true,
+    });
+    await expect(pending).resolves.toEqual({
+      outcome: expect.objectContaining({ success: true }),
+      result: expect.objectContaining({ lease: 2 }),
+    });
+    await expect(socket.request!('mls:legacy', {})).rejects.toThrow();
+    socket.disconnect();
+  });
+
+  it('does not trust an unverified MLS action result even when the outcome succeeds', async () => {
+    authMocks.signTransportRequest.mockImplementation(async (args) => ({
+      operationId: args.operationId,
+      sequence: 7,
+      signature: 'signature',
+    }));
+    authMocks.verifyServerEventEnvelope.mockImplementation(async (event) =>
+      event !== 'serverActionResult',
+    );
+    const socket = connectWebSocket('http://localhost');
+    const wire = FakeWebSocket.instances[0];
+    wire.readyState = FakeWebSocket.OPEN;
+    wire.onopen?.();
+    const pending = socket.request!('clientMlsCommit', {}, {
+      operationId: 'operation-mls-000002',
+    });
+    await vi.waitFor(() => expect(wire.send).toHaveBeenCalledOnce());
+    wire.receive('serverActionResult', {
+      operationId: 'operation-mls-000002',
+      action: 'clientMlsCommit',
+      success: true,
+      serverSeq: 1,
+    });
+    wire.receive('authOperationResult', {
+      operationId: 'operation-mls-000002', sequence: 7, success: true,
+    });
+    await expect(pending).resolves.toEqual({
+      outcome: expect.objectContaining({ success: true }),
+      result: undefined,
+    });
     socket.disconnect();
   });
 });

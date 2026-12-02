@@ -18,7 +18,8 @@ func (cs *ChatServer) authenticateHTTP(w http.ResponseWriter, r *http.Request) b
 	if index := strings.Index(route, "/api/"); index >= 0 {
 		route = route[index:]
 	}
-	required := route == "/api/auth" || route == "/api/invites" || route == "/api/invites/revoke" || route == "/api/username-claim" || route == "/api/delete-user" || route == "/api/leave-server"
+	moduleRoute := route == "/api/modules" || strings.HasPrefix(route, "/api/modules/")
+	required := moduleRoute || route == "/api/auth" || route == "/api/invites" || route == "/api/invites/revoke" || route == "/api/username-claim" || route == "/api/delete-user" || route == "/api/leave-server"
 	if !required && route != "/api/username-availability" {
 		return true
 	}
@@ -29,7 +30,9 @@ func (cs *ChatServer) authenticateHTTP(w http.ResponseWriter, r *http.Request) b
 			return false
 		}
 	} else {
-		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 600*1024))
+		maxBytes := int64(600 * 1024)
+		if moduleRoute { maxBytes = 2 * 1024 * 1024 }
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBytes))
 		if err != nil {
 			writeUsernameError(w, 400, "invalid_request", "Invalid authenticated request")
 			return false

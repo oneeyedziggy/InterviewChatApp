@@ -104,6 +104,14 @@ func NewHTTPHandler(sm *ServerManager) http.Handler {
 		}
 	}
 
+	modules := tenantHandler(func(cs *ChatServer, w http.ResponseWriter, r *http.Request) { cs.handleModules(w, r) })
+	mux.HandleFunc("/api/modules", modules)
+	mux.HandleFunc("/api/modules/", modules)
+	if basePath != "" {
+		mux.HandleFunc(basePath+"/api/modules", modules)
+		mux.HandleFunc(basePath+"/api/modules/", modules)
+	}
+
 	mux.HandleFunc("/api/server-public-key", tenantHandler(func(cs *ChatServer, w http.ResponseWriter, r *http.Request) {
 		cs.handleGetServerPublicKey(w, r)
 	}))
@@ -456,10 +464,16 @@ func NewHTTPHandler(sm *ServerManager) http.Handler {
 	}
 
 	serveExportedRoute := func(w http.ResponseWriter, r *http.Request, requestPath string) {
-		if strings.HasPrefix(requestPath, "/api/") || strings.HasPrefix(requestPath, "/ws/") || strings.HasPrefix(requestPath, "/_next/") {
+		if requestPath == "/api" || requestPath == "/ws" || strings.HasPrefix(requestPath, "/api/") || strings.HasPrefix(requestPath, "/ws/") || strings.HasPrefix(requestPath, "/_next/") {
 			http.NotFound(w, r)
 			return
 		}
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			w.Header().Set("Allow", "GET, HEAD")
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		w.Header().Set("X-Content-Type-Options", "nosniff")
 
 		path := requestPath
 		if path == "" {
@@ -477,6 +491,8 @@ func NewHTTPHandler(sm *ServerManager) http.Handler {
 				http.ServeFile(w, r, assetPath)
 				return
 			}
+			http.NotFound(w, r)
+			return
 		}
 
 		candidates := make([]string, 0, 3)

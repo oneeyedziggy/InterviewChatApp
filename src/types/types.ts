@@ -6,6 +6,29 @@ export type MessageVersion = {
   timestamp: number;
 };
 
+/** MLS-only: public-facing details derived from local message verification, not wire fields. */
+export type MessageSecurityInfo = {
+  protocol: string;
+  cipherSuite: string;
+  verification: 'verified' | 'failed';
+  senderUserId: string;
+  senderDeviceId: string;
+  senderDeviceLabel?: string;
+  identityTrust: 'verified-in-person' | 'trusted-on-first-use' | 'trusted' | 'changed';
+  openPgpFingerprint: string;
+  mlsSignatureKeyFingerprint: string;
+  manifestSequence: number;
+  groupId: string;
+  epoch: number;
+  memberDeviceCount: number;
+  messageId: string;
+  serverSequence: number;
+  editVersionCount: number;
+  missingEarlierMessages: number;
+  sentAt?: number;
+  receivedAt?: number;
+};
+
 export type Message = {
   id?: string;
   timestamp: number;

@@ -1,7 +1,7 @@
 'use client';
 
-import Head from 'next/head';
-import Link from 'next/link';
+import Head from '../../components/PageHead';
+import Link from '../../components/AppLink';
 import { useEffect, useMemo, useRef } from 'react';
 import * as go from 'gojs';
 import styles from '../../styles/DatabaseSchema.module.css';

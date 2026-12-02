@@ -471,6 +471,8 @@ describe('two-user plaintext through real client socket handlers', () => {
           socket: sender.socket,
           userDraftMessage: body,
           currentRoom: displayRoom,
+          serverAudience: 'test-server',
+          roomMemberIds: [aliceId, bobId],
           editingMessageTimestamp: undefined,
           editingMessageId: undefined,
           blockedUsers: [],

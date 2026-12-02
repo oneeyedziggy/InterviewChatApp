@@ -10,6 +10,7 @@ import {
   useHomeMobileCarousel,
 } from './LayoutPrimitives';
 import { useHomeRooms } from '../../contexts/home/useHomePageSelectors';
+import { NewRoomDialog } from './NewRoomDialog';
 
 type RoomTreeNode = {
   id: string;
@@ -42,6 +43,7 @@ export function HomeLeftPanel() {
   } = useHomeRooms();
 
   const [showAutocomplete, setShowAutocomplete] = useState(false);
+  const [showNewRoom, setShowNewRoom] = useState(false);
   const [collapsedSections, setCollapsedSections] = useState<
     Record<string, boolean>
   >({
@@ -276,7 +278,14 @@ export function HomeLeftPanel() {
                 onBlur={() => {
                   window.setTimeout(() => setShowAutocomplete(false), 120);
                 }}
-                onKeyDown={onNewRoomKeyDownHandler}
+                onKeyDown={event => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    if (!roomNameExists) setShowNewRoom(true);
+                  } else {
+                    onNewRoomKeyDownHandler(event);
+                  }
+                }}
                 autoComplete="off"
               />
               {roomNameExists && (
@@ -351,7 +360,7 @@ export function HomeLeftPanel() {
             <PrimaryButton
               type="button"
               id="createNewRoomButton"
-              onClick={makeNewRoom}
+              onClick={() => setShowNewRoom(true)}
               disabled={roomNameExists}
               className="app-left-room-create-button"
             >
@@ -360,6 +369,8 @@ export function HomeLeftPanel() {
           </div>
         }
       />
+      <NewRoomDialog open={showNewRoom} roomName={newRoomName}
+        onClose={() => setShowNewRoom(false)} onCreate={makeNewRoom} />
     </SidePanel>
   );
 }

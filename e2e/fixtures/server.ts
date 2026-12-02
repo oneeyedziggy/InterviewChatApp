@@ -3,10 +3,12 @@ import { startIsolatedServer } from './server.mjs';
 
 type IsolatedServer = Awaited<ReturnType<typeof startIsolatedServer>>;
 
-export const test = base.extend<{}, { isolatedServer: IsolatedServer }>({
+export const test = base.extend<{}, { isolatedServer: IsolatedServer; mls: boolean }>({
+  // MLS-only: specs that exercise MLS opt in with test.use({ mls: true }).
+  mls: [false, { option: true, scope: 'worker' }],
   isolatedServer: [
-    async ({}, use, workerInfo) => {
-      const server = await startIsolatedServer();
+    async ({ mls }, use, workerInfo) => {
+      const server = await startIsolatedServer({ mls });
       console.log(`Isolated worker ${workerInfo.workerIndex}: ${server.url}`);
       try {
         await use(server);

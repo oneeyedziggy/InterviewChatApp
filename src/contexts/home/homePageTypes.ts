@@ -1,6 +1,7 @@
 import { type Dispatch, type KeyboardEvent, type SetStateAction } from 'react';
 import { type Socket } from '../../utils/websocketClient';
 import { type Messages } from '../../types/types';
+import type { RoomDisplayChoice } from '../../modules/contract';
 
 export type JoinRequest = {
   requestingUserId: string;
@@ -27,13 +28,14 @@ export type HomeRoomsContextValue = {
   hideRoom: (room: string) => void;
   showRoom: (room: string) => void;
   onNewRoomKeyDownHandler: (e: KeyboardEvent<HTMLInputElement>) => void;
-  makeNewRoom: () => void;
+  makeNewRoom: (display?: RoomDisplayChoice) => void | Promise<void>;
 };
 
 export type HomeComposerContextValue = {
   socket: Socket | undefined;
   username: string;
   currentRoom: string;
+  roomMembers: Record<string, Set<string>>;
   chatValues: Messages;
   blockedUsers: string[];
   userDraftMessage: string;
@@ -113,6 +115,7 @@ export type HomePageState = {
   roomNotifications: Record<string, number>;
   hiddenDmUnreadBaseline: Record<string, number>;
   currentRoom: string;
+  roomMembers: Record<string, Set<string>>;
   chatValues: Messages;
   blockedUsers: string[];
   loggedInUsers: string[];

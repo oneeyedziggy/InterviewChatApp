@@ -22,9 +22,8 @@ if [ -f package.json ]; then
   echo "Cleaning up previous build directories..."
   rm -rf out bin dist/deploy.tar.gz
 
-  echo "Running Next.js build for deploy path $DEPLOY_BASE_PATH..."
-  APP_BASE_PATH="$DEPLOY_BASE_PATH" node --input-type=module -e "const cfgMod = await import('./next.config.mjs'); const cfg = cfgMod.default ?? cfgMod; console.log('[build] next.config basePath=', cfg.basePath || '<empty>', 'assetPrefix=', cfg.assetPrefix || '<empty>');"
-  APP_BASE_PATH="$DEPLOY_BASE_PATH" npx next build
+  echo "Running Rsbuild SPA build for deploy path $DEPLOY_BASE_PATH..."
+  APP_BASE_PATH="$DEPLOY_BASE_PATH" npm run build
   echo "Node build succeeded."
 else
   echo "No package.json – skipping Node steps."
@@ -37,28 +36,10 @@ if [ ! -d out ]; then
 fi
 
 # Verify exported HTML uses deploy base path. Fail fast if artifact is stale/root-built.
-if ! grep -q "${DEPLOY_BASE_PATH}/_next/" out/index.html; then
+if ! grep -q "${DEPLOY_BASE_PATH}/static/" out/index.html; then
   echo "Error: out/index.html is not built with base path '${DEPLOY_BASE_PATH}'."
-  echo "Expected to find '${DEPLOY_BASE_PATH}/_next/' in exported HTML."
+  echo "Expected to find '${DEPLOY_BASE_PATH}/static/' in exported HTML."
   echo "Try forcing a fresh build: rm -rf out dist/deploy.tar.gz && ./buildDeployArtifact.sh"
-  exit 1
-fi
-
-# Verify login/logout exports are present and route metadata is correct.
-if [ ! -f out/login/index.html ]; then
-  echo "Error: out/login/index.html is missing from export."
-  exit 1
-fi
-if [ ! -f out/logout/index.html ]; then
-  echo "Error: out/logout/index.html is missing from export."
-  exit 1
-fi
-if ! grep -q '"page":"/login"' out/login/index.html; then
-  echo "Error: out/login/index.html does not contain __NEXT_DATA__ page '/login'."
-  exit 1
-fi
-if ! grep -q '"page":"/logout"' out/logout/index.html; then
-  echo "Error: out/logout/index.html does not contain __NEXT_DATA__ page '/logout'."
   exit 1
 fi
 

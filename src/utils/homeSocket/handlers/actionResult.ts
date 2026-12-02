@@ -58,6 +58,9 @@ export const registerActionResultHandler = (
       return;
     }
 
+    // MLS-only: the awaiting request handles failures instead of the shared action alert.
+    if (action.startsWith('clientMls')) return;
+
     if (action === 'identityRefresh') {
       console.warn(
         '[ActionResult] Identity refresh was not accepted; continuing authenticated session',

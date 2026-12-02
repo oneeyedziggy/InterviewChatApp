@@ -26,11 +26,13 @@ func main() {
 
 	// Define CLI flags
 	portFlag := flag.String("port", "", "Port to listen on (overrides PORT environment variable)")
+	mlsFlag := flag.Bool("mls", false, "Enable the experimental MLS delivery service (or set MLS_ENABLED=1)")
 
 	// Custom usage message for help
 	flag.Usage = func() {
 		fmt.Fprintf(os.Stderr, "Usage of %s:\n", os.Args[0])
 		fmt.Fprintf(os.Stderr, "  -port string\n\tPort to listen on (overrides PORT environment variable, defaults to %s)\n", server.DefaultPort)
+		fmt.Fprintf(os.Stderr, "  -mls\n\tEnable the experimental MLS delivery service and device setup (or set MLS_ENABLED=1)\n")
 		fmt.Fprintf(os.Stderr, "  -h, --help\n\tShow this help message detailing application usage and format of arguments\n")
 	}
 
@@ -44,6 +46,8 @@ func main() {
 		port = server.DefaultPort
 	}
 	log.Printf("Using port: %s", port)
+	server.SetMLSEnabled(*mlsFlag || server.MLSEnabledFromEnv())
+	log.Printf("Experimental MLS: %t", server.MLSEnabled())
 
 	dataDir := server.ResolveServerDataDir()
 	if err := server.ValidatePerformanceEnvironment(dataDir); err != nil {

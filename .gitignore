@@ -15,6 +15,7 @@ node_modules/
 # Next.js
 /.next/
 /out/
+/public/mls-wasm/
 
 # Production
 /build

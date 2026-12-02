@@ -46,6 +46,7 @@ export function HomePageProvider({ children }: { children: ReactNode }) {
     socket: state.socket,
     username: state.username,
     currentRoom: state.currentRoom,
+    roomMembers: state.roomMembers,
     chatValues: state.chatValues,
     blockedUsers: state.blockedUsers,
     userDraftMessage: state.userDraftMessage,

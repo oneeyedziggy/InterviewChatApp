@@ -34,6 +34,7 @@ const (
 	EventClientSendPublicKey            = "clientSendPublicKey"
 	EventClientIdentityDirectoryRefresh = "clientIdentityDirectoryRefresh"
 	EventServerMessage                  = "serverMessage"
+	EventServerModuleEvent              = "serverModuleEvent"
 	EventServerPublicKeyReceived        = "serverPublicKeyReceived"
 	EventServerIdentityDirectoryRefresh = "serverIdentityDirectoryRefresh"
 	EventServerVoteUpdate               = "serverVoteUpdate"
@@ -45,6 +46,21 @@ const (
 	EventServerJoinRequest              = "serverJoinRequest"
 	EventServerJoinApproved             = "serverJoinApproved"
 	EventServerJoinDenied               = "serverJoinDenied"
+	// MLS-only request and delivery events; separate from the legacy chat protocol.
+	EventMLSPublishManifest             = "clientMlsPublishManifest"
+	EventMLSGetManifests                = "clientMlsGetManifests"
+	EventMLSAcquireLease                = "clientMlsAcquireLease"
+	EventMLSKeyPackageInventory         = "clientMlsKeyPackageInventory"
+	EventMLSUploadKeyPackages           = "clientMlsUploadKeyPackages"
+	EventMLSClaimKeyPackages            = "clientMlsClaimKeyPackages"
+	EventMLSCreateGroup                 = "clientMlsCreateGroup"
+	EventMLSCommit                      = "clientMlsCommit"
+	EventMLSSend                        = "clientMlsSend"
+	EventMLSDeliver                     = "serverMlsDeliver"
+	EventMLSFetch                       = "clientMlsFetch"
+	EventMLSFetchWelcomes               = "clientMlsFetchWelcomes"
+	EventMLSAck                         = "clientMlsAck"
+	EventMLSWelcome                     = "serverMlsWelcome"
 	EventInitialData                    = "initialData"
 	EventStatus                         = "status"
 	EventDisconnect                     = "disconnect"
@@ -97,22 +113,22 @@ type JoinRequest struct {
 }
 
 type LoginRequest struct {
-	UsernamePolicyVersion int `json:"usernamePolicyVersion,omitempty"`
-	Signature string `json:"signature,omitempty"`
-	Timestamp int64 `json:"timestamp,omitempty"`
-	Nonce string `json:"nonce,omitempty"`
-	UserID             string `json:"userId"`
-	UsernameHash       string `json:"usernameHash,omitempty"`
-	UsernameCiphertext string `json:"usernameCiphertext,omitempty"`
-	Password           string `json:"password,omitempty"`
-	PublicKey          string `json:"publicKey,omitempty"`
-	EncryptedUUID      string `json:"encryptedUUID,omitempty"`
-	Challenge          string `json:"challenge,omitempty"`
-	InviteCode         string `json:"inviteCode,omitempty"`
+	UsernamePolicyVersion int    `json:"usernamePolicyVersion,omitempty"`
+	Signature             string `json:"signature,omitempty"`
+	Timestamp             int64  `json:"timestamp,omitempty"`
+	Nonce                 string `json:"nonce,omitempty"`
+	UserID                string `json:"userId"`
+	UsernameHash          string `json:"usernameHash,omitempty"`
+	UsernameCiphertext    string `json:"usernameCiphertext,omitempty"`
+	Password              string `json:"password,omitempty"`
+	PublicKey             string `json:"publicKey,omitempty"`
+	EncryptedUUID         string `json:"encryptedUUID,omitempty"`
+	Challenge             string `json:"challenge,omitempty"`
+	InviteCode            string `json:"inviteCode,omitempty"`
 }
 
 type LoginResponse struct {
-	Code string `json:"code,omitempty"`
+	Code            string `json:"code,omitempty"`
 	SessionID       string `json:"sessionId,omitempty"`
 	UserID          string `json:"userId"`
 	Error           string `json:"error,omitempty"`
@@ -153,32 +169,32 @@ type ServerCreationChallengeRequest struct {
 }
 
 type ServerCreationChallengeResponse struct {
-	UsernameNamespace string `json:"usernameNamespace"`
-	UsernamePolicyVersion int `json:"usernamePolicyVersion"`
-	Capability      string `json:"capability,omitempty"`
-	ServerPublicKey string `json:"serverPublicKey,omitempty"`
-	ExpiresAt       int64  `json:"expiresAt,omitempty"`
-	Error           string `json:"error,omitempty"`
+	UsernameNamespace     string `json:"usernameNamespace"`
+	UsernamePolicyVersion int    `json:"usernamePolicyVersion"`
+	Capability            string `json:"capability,omitempty"`
+	ServerPublicKey       string `json:"serverPublicKey,omitempty"`
+	ExpiresAt             int64  `json:"expiresAt,omitempty"`
+	Error                 string `json:"error,omitempty"`
 }
 
 type CreateServerRequest struct {
-	UsernamePolicyVersion int `json:"usernamePolicyVersion,omitempty"`
-	Capability         string `json:"capability"`
-	PublicKey          string `json:"publicKey"`
-	Signature          string `json:"signature"`
-	UserID             string `json:"userId"`
-	UsernameHash       string `json:"usernameHash"`
-	UsernameCiphertext string `json:"usernameCiphertext"`
+	UsernamePolicyVersion int    `json:"usernamePolicyVersion,omitempty"`
+	Capability            string `json:"capability"`
+	PublicKey             string `json:"publicKey"`
+	Signature             string `json:"signature"`
+	UserID                string `json:"userId"`
+	UsernameHash          string `json:"usernameHash"`
+	UsernameCiphertext    string `json:"usernameCiphertext"`
 }
 
 type CreateServerResponse struct {
-	UsernameNamespace string `json:"usernameNamespace"`
-	UsernamePolicyVersion int `json:"usernamePolicyVersion"`
-	ServerID        string `json:"serverId"`
-	Alias           string `json:"alias"`
-	SessionID       string `json:"sessionId"`
-	ServerPublicKey string `json:"serverPublicKey"`
-	UserID          string `json:"userId"`
+	UsernameNamespace     string `json:"usernameNamespace"`
+	UsernamePolicyVersion int    `json:"usernamePolicyVersion"`
+	ServerID              string `json:"serverId"`
+	Alias                 string `json:"alias"`
+	SessionID             string `json:"sessionId"`
+	ServerPublicKey       string `json:"serverPublicKey"`
+	UserID                string `json:"userId"`
 }
 
 const InviteTTL = 24 * time.Hour

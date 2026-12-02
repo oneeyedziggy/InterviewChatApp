@@ -34,17 +34,16 @@ export async function stopOwnedProcess(child) {
   }
 }
 
-export async function startIsolatedServer() {
+export async function startIsolatedServer({ mls = false } = {}) {
   const outDir = resolve(process.env.E2E_OUT_DIR || join(root, 'out'));
   await access(join(outDir, 'index.html'));
-  await access(join(outDir, 'login', 'index.html'));
   const html = await readFile(join(outDir, 'index.html'), 'utf8');
   const assets = [
-    ...html.matchAll(/(?:src|href)="([^"]*\/_next\/[^\"]*)"/g),
+    ...html.matchAll(/(?:src|href)="([^"]*\/static\/[^\"]*)"/g),
   ].map((match) => match[1]);
-  if (!assets.length || assets.some((asset) => !asset.startsWith('/_next/'))) {
+  if (!assets.length || assets.some((asset) => !asset.startsWith('/static/'))) {
     throw new Error(
-      'Prebuilt export is not root-mounted. Run npm run test:e2e to build with APP_BASE_PATH empty.',
+      'Prebuilt SPA is not root-mounted. Build with APP_BASE_PATH empty before browser tests.',
     );
   }
   const directory = await mkdtemp(join(tmpdir(), 'interview-chat-e2e-'));
@@ -80,6 +79,7 @@ export async function startIsolatedServer() {
         APP_BASE_PATH: '',
         CLEAR_ON_START: 'false',
         DIAGNOSTICS_ADDR: '',
+        MLS_ENABLED: mls ? '1' : '0',
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     });

@@ -15,6 +15,7 @@ export const runAuthOperation = async <Value>(
   perform: (
     operationId: string,
   ) => Promise<{ value: Value; outcome: AuthOperationOutcome }>,
+  options: { interactive?:boolean } = {},
 ): Promise<Value> => {
   for (;;) {
     const operationId = crypto.randomUUID();
@@ -31,6 +32,11 @@ export const runAuthOperation = async <Value>(
           throw error;
         networkError = error;
       }
+    }
+    if (options.interactive === false) {
+      if (networkError !== undefined) throw networkError;
+      if (!final) throw new Error('Missing authenticated operation result.');
+      return final.value;
     }
     if (networkError !== undefined) {
       if (networkError instanceof AuthRequestPreparationError) {

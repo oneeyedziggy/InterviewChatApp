@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   MainPanel,
   Row,
@@ -13,22 +13,35 @@ import {
   useHomeComposer,
   useHomePresence,
 } from '../../contexts/home/useHomePageSelectors';
-import { getUtf8ByteLength } from '../../utils/messages';
+import { canUserViewMessage, getUtf8ByteLength } from '../../utils/messages';
+import { RoomPluginSurface } from '../../modules/RoomPluginSurface';
 import { SOCKET_EVENTS } from '../../constants';
 import {
   requireRoomIdByName,
   requireUserIdByUsername,
+  captureIdentityScope,
+  getUserDisplayLabel,
+  getCurrentUserId,
 } from '../../utils/identityMap';
+import { getOpenPgpFingerprint } from '../../utils/mls/deviceManifest';
+import { syncManifests } from '../../utils/mls/manifestClient';
+import { getMlsRoomParticipantIds } from '../../utils/mls/roomParticipants';
+import { IdentityTrustBanner } from './IdentityTrustBanner';
+import { useMlsDeviceOwner } from '../../hooks/home/useMlsDeviceOwner';
+import { fetchServerMlsEnabled } from '../../utils/mls/featureGate';
 
 export const HomeCenterPanel = () => {
   const composerTextAreaRef = useRef<HTMLTextAreaElement | null>(null);
   const scrollHeightBeforeOlderRef = useRef<number | null>(null);
   const [isLoadingOlder, setIsLoadingOlder] = useState(false);
   const [hasOlderMessages, setHasOlderMessages] = useState(true);
+  // MLS-only: changes when the trust banner requests a manifest recheck.
+  const [manifestSyncAttempt, setManifestSyncAttempt] = useState(0);
 
   const {
     chatValues,
     currentRoom,
+    roomMembers = {},
     username,
     blockedUsers,
     replyingTo,
@@ -47,6 +60,79 @@ export const HomeCenterPanel = () => {
     handleCancelReplyOrEdit,
     doSend,
   } = useHomeComposer();
+  const serverAudience = captureIdentityScope().serverId;
+  const roomId = (() => {
+    try {
+      return requireRoomIdByName(currentRoom);
+    } catch {
+      return currentRoom;
+    }
+  })();
+  // Shared candidate list for manifest checks and plugins, not an MLS roster.
+  const participantIds = useMemo(
+    () =>
+      getMlsRoomParticipantIds({
+        room: currentRoom,
+        roomId,
+        currentUserId: getCurrentUserId(),
+        roomMembers,
+        messages: chatValues[currentRoom] || [],
+      }),
+    [chatValues, currentRoom, roomId, roomMembers],
+  );
+  const participantKey = JSON.stringify(participantIds);
+  // MLS-only: off unless the server was started with MLS and this build includes it.
+  const [mlsEnabled, setMlsEnabled] = useState(false);
+  useEffect(() => {
+    let active = true;
+    setMlsEnabled(false);
+    void fetchServerMlsEnabled().then((enabled) => {
+      if (active) setMlsEnabled(enabled);
+    });
+    return () => {
+      active = false;
+    };
+  }, [serverAudience]);
+  // MLS-only: maintain the device and KeyPackages; the composer does not use its owner callback.
+  const mlsDevice = useMlsDeviceOwner(serverAudience, username, socket, mlsEnabled);
+
+  // MLS-only: verify room identities' manifests for the trust banner and send guard.
+  // Synchronizing here neither joins an MLS group nor chooses encryption recipients.
+  useEffect(() => {
+    const userIds = JSON.parse(participantKey) as string[];
+    if (!mlsEnabled || !socket?.request || !serverAudience || userIds.length === 0) {
+      return;
+    }
+    const request = socket.request.bind(socket);
+    void (async () => {
+      try {
+        const { loadKeysAsync, loadUserPublicKeyEntries } =
+          await import('../../utils/gpg');
+        const entries = loadUserPublicKeyEntries();
+        const ownKeys = await loadKeysAsync();
+        await syncManifests({
+          request,
+          serverAudience,
+          userIds,
+          getIdentity: async (userId) => {
+            const key =
+              entries?.[userId]?.publicKey ||
+              (userId === ownKeys?.userId ? ownKeys.publicKey : undefined);
+            if (!key) return null;
+            return {
+              publicKey: key,
+              fingerprint: await getOpenPgpFingerprint(key),
+            };
+          },
+        });
+      } catch (error) {
+        console.error(
+          '[MLS] Failed to synchronize room identity manifests:',
+          error,
+        );
+      }
+    })();
+  }, [mlsEnabled, participantKey, serverAudience, socket, manifestSyncAttempt]);
 
   const loadOlderMessages = useCallback(() => {
     if (isLoadingOlder || !hasOlderMessages) return;
@@ -177,19 +263,43 @@ export const HomeCenterPanel = () => {
         previousSlide={0}
         nextSlide={2}
       />
-      <div className="app-message-thread-area">
-        {isLoadingOlder && <div role="status">Loading older messages...</div>}
-        {renderMessageThread(
-          chatValues,
+      <IdentityTrustBanner
+        serverAudience={serverAudience}
+        userIds={participantIds}
+        getDisplayName={getUserDisplayLabel}
+        onRetry={() => setManifestSyncAttempt((value) => value + 1)}
+      />
+      {/* MLS-only: retry provisioning, not a chat send. */}
+      {mlsDevice.error && (
+        <div role="alert" className="app-identity-trust-banner">
+          Encrypted device setup or maintenance failed. Current chat is unaffected.{' '}
+          <button type="button" onClick={mlsDevice.retry}>Retry device setup</button>
+        </div>
+      )}
+      {isLoadingOlder && <div role="status">Loading older messages...</div>}
+        <RoomPluginSurface
+          contextKey={JSON.stringify([serverAudience, username, getCurrentUserId(), roomId, socket?.id])}
+          scope={{ serverId:serverAudience, userId:getCurrentUserId() || '', roomId }}
+          roomName={currentRoom}
+          participantIds={participantIds}
+          blockedUsers={blockedUsers}
+          messages={chatValues[currentRoom] || []}
+          canView={message => canUserViewMessage(message, username)}
+          renderThread={selected => renderMessageThread(
+          { ...chatValues, [currentRoom]: selected },
           currentRoom,
           username,
           blockedUsers,
           handleRequestAccess,
           handleGrantAccess,
           handleSelectVersion,
-          chatValues,
+          { ...chatValues, [currentRoom]: selected },
           handleReply,
-          handleEdit,
+          (timestamp, _displayText, messageId) => {
+            const original = (chatValues[currentRoom] || []).find(message => messageId
+              ? message.id === messageId : message.timestamp === timestamp);
+            if (original) handleEdit(timestamp, original.content, messageId);
+          },
           handleDeleteMessage,
           handleVote,
           handleMessageUser,
@@ -202,8 +312,7 @@ export const HomeCenterPanel = () => {
           socket,
           loadOlderMessages,
         )}
-      </div>
-      {currentRoom && (
+      composer={currentRoom && (
         <Row className="app-message-composer">
           <div className="app-composer-input-wrap">
             <AppTextArea
@@ -258,7 +367,7 @@ export const HomeCenterPanel = () => {
             Send
           </PrimaryButton>
         </Row>
-      )}
+      )} />
     </MainPanel>
   );
 };

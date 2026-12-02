@@ -1,4 +1,6 @@
 import { runAuthOperation, type AuthOperationOutcome } from './authOperation';
+import { SOCKET_EVENTS } from '../constants';
+import { MlsDisconnectedError } from './mls/errors';
 
 export type WebSocketConnectOptions = {
   path?: string;
@@ -15,6 +17,12 @@ type WireEnvelope = {
   payload?: unknown;
 };
 
+export type SocketRequestResult = {
+  outcome: AuthOperationOutcome;
+  /** The serverActionResult tagged with this request's operation, if any. */
+  result?: Record<string, unknown>;
+};
+
 export type Socket = {
   id?: string;
   connected: boolean;
@@ -23,6 +31,15 @@ export type Socket = {
   on: (event: string, handler: EventHandler) => Socket;
   off: (event: string, handler?: EventHandler) => Socket;
   emit: (event: string, payload?: unknown) => void;
+  /**
+   * Currently used by MLS: await a signed outcome without emit's retry dialogs.
+   * Reuse the operation ID after an unconfirmed attempt to request a replay.
+   */
+  request?: (
+    event: string,
+    payload: Record<string, unknown>,
+    options?: { operationId?: string },
+  ) => Promise<SocketRequestResult>;
   connect: () => void;
   disconnect: () => void;
 };
@@ -49,9 +66,10 @@ class WebSocketClient implements Socket {
     string,
     {
       sequence: number;
-      resolve: (outcome: AuthOperationOutcome) => void;
+      resolve: (result: SocketRequestResult) => void;
       reject: (error: Error) => void;
       timer: number;
+      result?: Record<string, unknown>;
     }
   >();
 
@@ -87,52 +105,20 @@ class WebSocketClient implements Socket {
 
   public emit(event: string, payload?: unknown): void {
     if (event.startsWith('client')) {
+      // MLS-only: bind a send attempt to this connection rather than queueing it offline.
+      const sendSocket = event === SOCKET_EVENTS.CLIENT_MLS_SEND ? this.ws : undefined;
+      if (event === SOCKET_EVENTS.CLIENT_MLS_SEND && sendSocket?.readyState !== WebSocket.OPEN) {
+        this.emitLocal('error', new MlsDisconnectedError());
+        return;
+      }
+      const data =
+        payload && typeof payload === 'object'
+          ? (payload as Record<string, unknown>)
+          : {};
       this.outgoingMessages = this.outgoingMessages
         .then(async () => {
-          const { signTransportRequest } =
-            await import('./authenticatedTransport');
-          const target = this.toWebSocketUrl(
-            this.baseUrl,
-            this.options.path || '/ws/',
-          );
-          const httpTarget = target
-            .replace(/^ws:/, 'http:')
-            .replace(/^wss:/, 'https:');
-          const data =
-            payload && typeof payload === 'object'
-              ? (payload as Record<string, unknown>)
-              : {};
           await runAuthOperation(async (operationId) => {
-            if (this.manuallyClosed)
-              throw new DOMException('Socket closed', 'AbortError');
-            const auth = await signTransportRequest({
-              url: httpTarget,
-              purpose: `ws:${event}`,
-              payload: data,
-              operationId,
-            });
-            const message = { event, payload: { auth } };
-            const outcome = await new Promise<AuthOperationOutcome>(
-              (resolve, reject) => {
-                const timer = window.setTimeout(() => {
-                  this.operationWaiters.delete(operationId);
-                  const index = this.pending.indexOf(message);
-                  if (index >= 0) this.pending.splice(index, 1);
-                  reject(
-                    new Error(
-                      'Authenticated request acknowledgement timed out.',
-                    ),
-                  );
-                }, 10_000);
-                this.operationWaiters.set(operationId, {
-                  sequence: auth.sequence,
-                  resolve,
-                  reject,
-                  timer,
-                });
-                this.send(message);
-              },
-            );
+            const { outcome } = await this.sendSigned(event, data, operationId, sendSocket);
             return { value: outcome, outcome };
           });
         })
@@ -144,6 +130,79 @@ class WebSocketClient implements Socket {
     }
     const message: WireEnvelope = { event, payload };
     this.send(message);
+  }
+
+  /** MLS request path today: return the server outcome directly to the caller. */
+  public request(
+    event: string,
+    payload: Record<string, unknown>,
+    options: { operationId?: string } = {},
+  ): Promise<SocketRequestResult> {
+    if (!event.startsWith('client'))
+      return Promise.reject(new Error('Only client events can be requested.'));
+    // MLS-only: a queued signing task must not send on a replacement connection.
+    const sendSocket = event === SOCKET_EVENTS.CLIENT_MLS_SEND ? this.ws : undefined;
+    if (event === SOCKET_EVENTS.CLIENT_MLS_SEND && sendSocket?.readyState !== WebSocket.OPEN) {
+      return Promise.reject(new MlsDisconnectedError());
+    }
+    const operationId = options.operationId ?? crypto.randomUUID();
+    const pending = this.outgoingMessages.then(() =>
+      this.sendSigned(event, payload, operationId, sendSocket),
+    );
+    this.outgoingMessages = pending.then(
+      () => undefined,
+      () => undefined,
+    );
+    return pending;
+  }
+
+  private async sendSigned(
+    event: string,
+    data: Record<string, unknown>,
+    operationId: string,
+    sendSocket?: WebSocket, // Original connection for MLS application sends only.
+  ): Promise<SocketRequestResult> {
+    if (this.manuallyClosed)
+      throw new DOMException('Socket closed', 'AbortError');
+    if (event === SOCKET_EVENTS.CLIENT_MLS_SEND &&
+        (this.ws !== sendSocket || sendSocket?.readyState !== WebSocket.OPEN)) {
+      throw new MlsDisconnectedError();
+    }
+    const { signTransportRequest } = await import('./authenticatedTransport');
+    const target = this.toWebSocketUrl(
+      this.baseUrl,
+      this.options.path || '/ws/',
+    );
+    const httpTarget = target
+      .replace(/^ws:/, 'http:')
+      .replace(/^wss:/, 'https:');
+    const auth = await signTransportRequest({
+      url: httpTarget,
+      purpose: `ws:${event}`,
+      payload: data,
+      operationId,
+    });
+    // MLS-only: signing can yield long enough for the original connection to close.
+    if (event === SOCKET_EVENTS.CLIENT_MLS_SEND &&
+        (this.ws !== sendSocket || sendSocket?.readyState !== WebSocket.OPEN)) {
+      throw new MlsDisconnectedError();
+    }
+    const message = { event, payload: { auth } };
+    return new Promise<SocketRequestResult>((resolve, reject) => {
+      const timer = window.setTimeout(() => {
+        this.operationWaiters.delete(operationId);
+        const index = this.pending.indexOf(message);
+        if (index >= 0) this.pending.splice(index, 1);
+        reject(new Error('Authenticated request acknowledgement timed out.'));
+      }, 10_000);
+      this.operationWaiters.set(operationId, {
+        sequence: auth.sequence,
+        resolve,
+        reject,
+        timer,
+      });
+      this.send(message);
+    });
   }
 
   private send(message: WireEnvelope): void {
@@ -220,6 +279,23 @@ class WebSocketClient implements Socket {
                 this.id = maybeId;
               }
             }
+            if (parsed.event === 'serverActionResult') {
+              const result = parsed.payload as Record<string, unknown>;
+              // MLS-only: verify result fields before attaching them to the signed outcome.
+              if (typeof result?.action === 'string' &&
+                  result.action.startsWith('clientMls')) {
+                const { verifyServerEventEnvelope } =
+                  await import('./homeSocket/serverSignature');
+                if (!(await verifyServerEventEnvelope(parsed.event, parsed.payload))) {
+                  return;
+                }
+              }
+              const waiter =
+                typeof result?.operationId === 'string'
+                  ? this.operationWaiters.get(result.operationId)
+                  : undefined;
+              if (waiter) waiter.result = result;
+            }
             if (parsed.event === 'authOperationResult') {
               const { verifyServerEventEnvelope } =
                 await import('./homeSocket/serverSignature');
@@ -235,7 +311,7 @@ class WebSocketClient implements Socket {
               if (waiter && waiter.sequence === result.sequence) {
                 window.clearTimeout(waiter.timer);
                 this.operationWaiters.delete(result.operationId);
-                waiter.resolve(result);
+                waiter.resolve({ outcome: result, result: waiter.result });
               }
             }
             const handlers = Array.from(this.handlers.get(parsed.event) || []);

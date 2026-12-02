@@ -30,7 +30,9 @@ func shouldSignServerEvent(event string) bool {
 	switch event {
 	case EventInitialData,
 		authOperationResultEvent,
+		EventServerActionResult,
 		EventServerMessage,
+		EventServerModuleEvent,
 		EventServerVoteUpdate,
 		EventServerNewRoom,
 		EventServerUserListUpdate,
@@ -40,7 +42,10 @@ func shouldSignServerEvent(event string) bool {
 		EventServerJoinApproved,
 		EventServerJoinDenied,
 		EventServerPublicKeyReceived,
-		EventServerIdentityDirectoryRefresh:
+		EventServerIdentityDirectoryRefresh,
+		// MLS-only push events also use the shared server signature envelope.
+		EventMLSDeliver,
+		EventMLSWelcome:
 		return true
 	default:
 		return false

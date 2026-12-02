@@ -1,7 +1,7 @@
 'use client';
 
-import Head from 'next/head';
-import Link from 'next/link';
+import Head from '../../components/PageHead';
+import Link from '../../components/AppLink';
 import MermaidDiagram from '../../components/MermaidDiagram';
 import styles from '../../styles/Diagrams.module.css';
 

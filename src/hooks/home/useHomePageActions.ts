@@ -34,9 +34,12 @@ import {
   requireCurrentUserId as requireUserIdByUsername,
   getCurrentUserId,
   requireCurrentUserId,
+  captureIdentityScope,
 } from '../../utils/identityMap';
 import { emitSignedMutation } from '../../utils/socketAuth';
 import { showInPageConfirm } from '../../utils/inPageDialog';
+import { getMlsRoomParticipantIds } from '../../utils/mls/roomParticipants';
+import type { RoomDisplayChoice } from '../../modules/contract';
 
 async function roomNameHash(roomName: string): Promise<string> {
   const normalized = roomName.trim().toLowerCase();
@@ -72,10 +75,27 @@ export function useHomePageActions(state: HomePageState) {
       return;
     }
 
+    let roomId = state.currentRoom;
+    try {
+      roomId = requireRoomIdByName(state.currentRoom);
+    } catch {
+      // Canonical DM room IDs are not stored in the shared-room directory.
+    }
+    // Shared trust gate input for legacy sends, not an MLS membership decision.
+    const roomMemberIds = getMlsRoomParticipantIds({
+      room: state.currentRoom,
+      roomId,
+      currentUserId,
+      roomMembers: state.roomMembers,
+      messages: state.chatValues[state.currentRoom] || [],
+    });
+
     await doSendAction({
       socket: state.getSocket(),
       userDraftMessage: state.userDraftMessage,
       currentRoom: state.currentRoom,
+      serverAudience: captureIdentityScope().serverId,
+      roomMemberIds,
       editingMessageTimestamp: state.editingMessageTimestamp,
       editingMessageId: state.editingMessageId,
       blockedUsers: state.blockedUsers,
@@ -153,7 +173,7 @@ export function useHomePageActions(state: HomePageState) {
     }
   };
 
-  const makeNewRoom = async () => {
+  const makeNewRoom = async (display?: RoomDisplayChoice) => {
     try {
       const socket = state.getSocket();
       const roomName = state.newRoomName.trim();
@@ -201,6 +221,13 @@ export function useHomePageActions(state: HomePageState) {
         keys.publicKey,
       );
       const normalizedRoomNameHash = await roomNameHash(roomName);
+      const displayFields = display ? {
+        moduleId: display.moduleId,
+        moduleDigest: display.moduleDigest,
+        moduleParamsCiphertext: display.params
+          ? await encryptForAllUsers(JSON.stringify(display.params), filteredPubKeys, keys.publicKey)
+          : '',
+      } : {};
       if (!socket.connected) {
         alert('Unable to create room. Please reconnect and try again.');
         return;
@@ -212,6 +239,7 @@ export function useHomePageActions(state: HomePageState) {
           roomNameCiphertext,
           roomNameHash: normalizedRoomNameHash,
           roomDirectoryUpdatedAt,
+          ...displayFields,
           userId,
           sessionId,
         },
@@ -221,6 +249,7 @@ export function useHomePageActions(state: HomePageState) {
           roomNameCiphertext,
           roomNameHash: normalizedRoomNameHash,
           roomDirectoryUpdatedAt: String(roomDirectoryUpdatedAt),
+          ...displayFields,
         },
       });
       state.setNewRoomName('');

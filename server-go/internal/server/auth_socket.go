@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"strings"
 	"sync"
 
 	wsrt "chat-server-go/websocket"
@@ -17,12 +18,27 @@ type authenticatedSocket struct {
 	executionMu sync.Mutex
 	captureMu   sync.Mutex
 	result      *authOperationResult
+	operationID string
 }
 
 const authOperationResultEvent = "authOperationResult"
 
 func (socket *authenticatedSocket) Emit(event string, values ...any) {
 	socket.captureMu.Lock()
+	if socket.result != nil && len(values) == 1 && event == EventServerActionResult {
+		// Tag results with the request's operation so clients can match them
+		// without relying on result order.
+		if payload, ok := values[0].(map[string]interface{}); ok {
+			if _, exists := payload["operationId"]; !exists {
+				tagged := make(map[string]interface{}, len(payload)+1)
+				for key, value := range payload {
+					tagged[key] = value
+				}
+				tagged["operationId"] = socket.operationID
+				values = []any{tagged}
+			}
+		}
+	}
 	if socket.result != nil && len(values) == 1 {
 		if encoded, err := json.Marshal(values[0]); err == nil {
 			socket.result.Events = append(socket.result.Events, authStoredEvent{Event: event, Payload: encoded})
@@ -39,6 +55,15 @@ func (socket *authenticatedSocket) Emit(event string, values ...any) {
 		}
 	}
 	socket.captureMu.Unlock()
+	// MLS-only: sign action result fields as well as the separate operation outcome.
+	if event == EventServerActionResult && len(values) == 1 {
+		if payload, ok := values[0].(map[string]interface{}); ok {
+			if action, ok := payload["action"].(string); ok && strings.HasPrefix(action, "clientMls") {
+				socket.server.emitSocketSigned(socket.ServerSocket, event, payload)
+				return
+			}
+		}
+	}
 	socket.ServerSocket.Emit(event, values...)
 }
 
@@ -102,6 +127,7 @@ func (socket *authenticatedSocket) OnEvent(event string, handler any) {
 		result := authOperationResult{Success: true}
 		socket.captureMu.Lock()
 		socket.result = &result
+		socket.operationID = request.OperationID
 		socket.captureMu.Unlock()
 		defer func() {
 			socket.captureMu.Lock()

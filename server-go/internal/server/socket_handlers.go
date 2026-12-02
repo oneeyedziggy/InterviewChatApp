@@ -1049,6 +1049,20 @@ func (cs *ChatServer) SetupSocketHandlers(sio *wsrt.Server) {
 
 		socket.OnEvent(EventClientDisconnecting, func(sessionID interface{}) { cs.handleDisconnecting(socket, sessionID, defaultNsp) })
 
+		// MLS-only dispatch: device setup and experimental DM delivery, not legacy messages.
+		socket.OnEvent(EventMLSPublishManifest, func(data interface{}) { cs.handleMLSPublishManifest(socket, data, defaultNsp) })
+		socket.OnEvent(EventMLSGetManifests, func(data interface{}) { cs.handleMLSGetManifests(socket, data, defaultNsp) })
+		socket.OnEvent(EventMLSAcquireLease, func(data interface{}) { cs.handleMLSAcquireLease(socket, data, defaultNsp) })
+		socket.OnEvent(EventMLSKeyPackageInventory, func(data interface{}) { cs.handleMLSKeyPackageInventory(socket, data, defaultNsp) })
+		socket.OnEvent(EventMLSUploadKeyPackages, func(data interface{}) { cs.handleMLSUploadKeyPackages(socket, data, defaultNsp) })
+		socket.OnEvent(EventMLSClaimKeyPackages, func(data interface{}) { cs.handleMLSClaimKeyPackages(socket, data, defaultNsp) })
+		socket.OnEvent(EventMLSCreateGroup, func(data interface{}) { cs.handleMLSCreateGroup(socket, data, defaultNsp) })
+		socket.OnEvent(EventMLSCommit, func(data interface{}) { cs.handleMLSCommit(socket, data, defaultNsp) })
+		socket.OnEvent(EventMLSSend, func(data interface{}) { cs.handleMLSSend(socket, data, defaultNsp) })
+		socket.OnEvent(EventMLSFetch, func(data interface{}) { cs.handleMLSFetch(socket, data, defaultNsp) })
+		socket.OnEvent(EventMLSFetchWelcomes, func(data interface{}) { cs.handleMLSFetchWelcomes(socket, data, defaultNsp) })
+		socket.OnEvent(EventMLSAck, func(data interface{}) { cs.handleMLSAck(socket, data, defaultNsp) })
+
 		log.Printf("[%s] ✓ Per-socket event handlers registered", socketIDStr)
 
 		// Send a lightweight status ping after connection.

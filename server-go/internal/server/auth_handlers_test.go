@@ -131,6 +131,7 @@ func TestAuthLoginPublicChallengeWithoutServerPrivateKey(t *testing.T) {
 		if _, ok := payload["auth"].(verifiedSocketAuth); !ok {
 			t.Fatal("socket did not pass verified auth")
 		}
+		socket.Emit(EventServerActionResult, map[string]interface{}{"action": EventClientRequestInitialData, "success": true})
 	})
 	signed.Sequence = 2
 	signed.Purpose = "ws:" + EventClientRequestInitialData
@@ -148,6 +149,9 @@ func TestAuthLoginPublicChallengeWithoutServerPrivateKey(t *testing.T) {
 	if called != 1 {
 		t.Fatalf("socket handler called %d times", called)
 	}
+	if actionResult, ok := wire.lastEmitFor(EventServerActionResult); !ok || actionResult.args[0].(map[string]interface{})["operationId"] != signed.OperationID {
+		t.Fatal("action result was not tagged with its operation")
+	}
 	signed.Sequence = 3
 	signed = sign(signed)
 	encoded, err = json.Marshal(map[string]interface{}{"auth": signed})
@@ -164,6 +168,9 @@ func TestAuthLoginPublicChallengeWithoutServerPrivateKey(t *testing.T) {
 	wire.invokeEvent(t, EventClientRequestInitialData, wirePayload)
 	if called != 1 {
 		t.Fatal("fresh-sequence retry repeated completed operation")
+	}
+	if replayed, ok := wire.lastEmitFor(EventServerActionResult); !ok || replayed.args[0].(map[string]interface{})["operationId"] != signed.OperationID {
+		t.Fatal("replayed action result lost its operation")
 	}
 	resultEvent, ok := wire.lastEmitFor(authOperationResultEvent)
 	if !ok || resultEvent.args[0].(map[string]interface{})["success"] != true {

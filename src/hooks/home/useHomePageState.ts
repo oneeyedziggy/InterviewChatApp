@@ -80,7 +80,9 @@ export const useHomePageState = (): HomePageState => {
   const [username, setUsernameState] = useState<string>('');
   const [isSwitchingServer, setIsSwitchingServer] = useState(false);
   const [userLastSeen, setUserLastSeen] = useState<Record<string, number>>({});
-  const [, setRoomMembers] = useState<Record<string, Set<string>>>({});
+  const [roomMembers, setRoomMembers] = useState<Record<string, Set<string>>>(
+    {},
+  );
   const [activeJoinRequests, setActiveJoinRequests] = useState<JoinRequest[]>(
     [],
   );
@@ -433,6 +435,7 @@ export const useHomePageState = (): HomePageState => {
     roomNotifications,
     hiddenDmUnreadBaseline,
     currentRoom: currentRoomState,
+    roomMembers,
     chatValues,
     blockedUsers,
     loggedInUsers,

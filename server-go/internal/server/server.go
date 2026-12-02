@@ -20,6 +20,7 @@ import (
 
 type ChatServer struct {
 	registrationMu sync.Mutex
+	roomCreationMu sync.Mutex
 	serverID string
 	usernameNamespace string
 	usernameClaims map[string]UsernameClaim
@@ -27,6 +28,7 @@ type ChatServer struct {
 	usernameProofs map[string]time.Time
 	sessionCache           *Cache
 	auth                   *authStore
+	mls                    *mlsStore // MLS-only SQLite delivery and device state.
 	userCache              *Cache
 	messages               Messages
 	rooms                  []string
@@ -61,6 +63,7 @@ type ChatServer struct {
 	pendingLeaveByUser     map[string]int64
 	alias                  string
 	persistenceMetrics     persistenceCounters
+	moduleEventRates       map[string]moduleEventRateWindow
 }
 
 func formatSystemUserRef(userID string) string {
@@ -230,6 +233,13 @@ func newChatServer(storePath string, suppliedKeyRing *crypto.KeyRing, suppliedPu
 	cs.auth, err = newAuthStore(store.(*SQLiteStore))
 	if err != nil {
 		panic(fmt.Errorf("initialize authentication store: %w", err))
+	}
+	// MLS-only: initialize delivery, leases and cursors only when MLS is enabled.
+	if MLSEnabled() {
+		cs.mls, err = newMLSStore(store.(*SQLiteStore))
+		if err != nil {
+			panic(fmt.Errorf("initialize MLS delivery store: %w", err))
+		}
 	}
 	namespace := ""
 	if len(suppliedNamespace)>0 { namespace=suppliedNamespace[0] }

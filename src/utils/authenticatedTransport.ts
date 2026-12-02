@@ -71,9 +71,10 @@ export const signTransportRequest = async (args: {
 
 export const authenticatedFetch = async (
   url: string,
-  init: RequestInit = {},
+  init: RequestInit & { interactive?:boolean } = {},
   keys?: StoredKeys,
 ): Promise<Response> => {
+  const { interactive, ...requestInit } = init;
   const target = new URL(url, window.location.href);
   const method = (init.method || 'GET').toUpperCase();
   const payload =
@@ -92,7 +93,7 @@ export const authenticatedFetch = async (
     headers.set('Content-Type', 'application/json');
     if (method === 'GET') headers.set('X-Chat-Auth', JSON.stringify(auth));
     const response = await fetch(url, {
-      ...init,
+      ...requestInit,
       headers,
       ...(method === 'GET' ? {} : { body: JSON.stringify({ auth }) }),
     });
@@ -111,5 +112,5 @@ export const authenticatedFetch = async (
         message: data?.error,
       },
     };
-  });
+  }, { interactive });
 };

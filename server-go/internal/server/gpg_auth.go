@@ -154,7 +154,7 @@ func (cs *ChatServer) handleServerStatus(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	_ = json.NewEncoder(w).Encode(map[string]any{"requiresInvite": hasUsers, "alias": cs.alias, "serverId": cs.serverID, "usernameNamespace": cs.usernameNamespace, "usernamePolicyVersion": 1})
+	_ = json.NewEncoder(w).Encode(map[string]any{"requiresInvite": hasUsers, "alias": cs.alias, "serverId": cs.serverID, "usernameNamespace": cs.usernameNamespace, "usernamePolicyVersion": 1, "mlsEnabled": cs.mls != nil})
 }
 
 // handleAuth is a single auth endpoint used on page load to validate an
