@@ -97,11 +97,12 @@ type counters struct {
 type Server struct {
 	upgrader gws.Upgrader
 
-	mu         sync.RWMutex
-	sockets    map[SocketID]*wrappedSocket
-	rooms      map[Room]map[SocketID]struct{}
-	namespaces map[string]*Namespace
-	metrics    counters
+	mu                  sync.RWMutex
+	sockets             map[SocketID]*wrappedSocket
+	rooms               map[Room]map[SocketID]struct{}
+	namespaces          map[string]*Namespace
+	broadcastAuthorizer func(SocketID) bool
+	metrics             counters
 }
 
 func NewServer(_ any) *Server {
@@ -203,6 +204,14 @@ func (s *Server) Stats() Stats {
 	}
 }
 
+// SetBroadcastAuthorizer restricts namespace and room deliveries; direct
+// socket responses remain available for connection and authentication errors.
+func (s *Server) SetBroadcastAuthorizer(authorize func(SocketID) bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.broadcastAuthorizer = authorize
+}
+
 func (s *Server) join(id SocketID, room Room) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -227,6 +236,7 @@ func (s *Server) leave(id SocketID, room Room) {
 
 func (s *Server) sendToSocketIDs(ids map[SocketID]struct{}, event string, data interface{}) {
 	s.mu.RLock()
+	authorize := s.broadcastAuthorizer
 	sockets := make([]*wrappedSocket, 0, len(ids))
 	for id := range ids {
 		if sock := s.sockets[id]; sock != nil {
@@ -236,6 +246,9 @@ func (s *Server) sendToSocketIDs(ids map[SocketID]struct{}, event string, data i
 	s.mu.RUnlock()
 
 	for _, sock := range sockets {
+		if authorize != nil && !authorize(sock.ID()) {
+			continue
+		}
 		sock.Emit(event, data)
 	}
 }

@@ -5,11 +5,82 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	gws "github.com/gorilla/websocket"
 )
+
+func TestBroadcastAuthorizerCoversNamespaceRoomAndSocketBroadcasts(t *testing.T) {
+	server := NewServer(nil)
+	connections := make(chan ServerSocket, 3)
+	server.Of("/").OnConnection(func(socket ServerSocket) {
+		socket.Join("shared")
+		connections <- socket
+	})
+	httpServer := httptest.NewServer(server)
+	t.Cleanup(func() {
+		_ = server.Close()
+		httpServer.Close()
+	})
+	connect := func() (*gws.Conn, ServerSocket) {
+		t.Helper()
+		conn, _, err := gws.DefaultDialer.Dial("ws"+strings.TrimPrefix(httpServer.URL, "http"), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = conn.Close() })
+		var connected envelope
+		if err := conn.ReadJSON(&connected); err != nil || connected.Event != "connect" {
+			t.Fatalf("read connect event: %+v, %v", connected, err)
+		}
+		return conn, <-connections
+	}
+	first, firstSocket := connect()
+	second, secondSocket := connect()
+	blocked, blockedSocket := connect()
+	var revoked atomic.Bool
+	server.SetBroadcastAuthorizer(func(id SocketID) bool {
+		return id != blockedSocket.ID() && !(id == firstSocket.ID() && revoked.Load())
+	})
+
+	server.Of("/").Emit("namespace", nil)
+	server.Of("/").To("shared").Emit("room", nil)
+	secondSocket.Broadcast().Emit("broadcast", nil)
+	for _, test := range []struct {
+		conn   *gws.Conn
+		events []string
+	}{{first, []string{"namespace", "room", "broadcast"}}, {second, []string{"namespace", "room"}}} {
+		for _, event := range test.events {
+			var message envelope
+			if err := test.conn.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
+				t.Fatal(err)
+			}
+			if err := test.conn.ReadJSON(&message); err != nil || message.Event != event {
+				t.Fatalf("expected %s, got %+v: %v", event, message, err)
+			}
+		}
+	}
+	revoked.Store(true)
+	server.Of("/").Emit("after-revocation", nil)
+	var message envelope
+	if err := second.ReadJSON(&message); err != nil || message.Event != "after-revocation" {
+		t.Fatalf("authorized peer missed event: %+v, %v", message, err)
+	}
+	blockedSocket.Emit("direct-error", nil)
+	if err := blocked.ReadJSON(&message); err != nil || message.Event != "direct-error" {
+		t.Fatalf("direct error was blocked or broadcast leaked: %+v, %v", message, err)
+	}
+	for _, conn := range []*gws.Conn{first, blocked} {
+		if err := conn.SetReadDeadline(time.Now().Add(150 * time.Millisecond)); err != nil {
+			t.Fatal(err)
+		}
+		if err := conn.ReadJSON(&message); err == nil {
+			t.Fatalf("unauthorized broadcast received: %+v", message)
+		}
+	}
+}
 
 func TestConcurrentEmitsDeliverCompleteEnvelopes(t *testing.T) {
 	server := NewServer(nil)

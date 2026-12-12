@@ -794,16 +794,15 @@ func (cs *ChatServer) handleVoteJoin(socket wsrt.ServerSocket, data interface{},
 			"room":             room,
 			"roomId":           roomID,
 		}
-		cs.emitNamespaceSigned(defaultNsp, EventServerJoinApproved, approvalData)
+		cs.emitVisibleMessage(socket, defaultNsp, EventServerJoinApproved, targetRoom, voterUserID, joinMsg, approvalData)
 
 		// Broadcast updated message
 		// Don't include users field - we're not updating the user list here
 		response := map[string]interface{}{
-			"messages": map[string][]Message{targetRoom: cs.messages[targetRoom]},
-			"rooms":    cs.rooms,
+			"messages": map[string][]Message{targetRoom: {joinMsg}},
 			// Don't send users field - it would overwrite the client's user list
 		}
-		cs.emitNamespaceSigned(defaultNsp, EventServerMessage, response)
+		cs.emitVisibleMessage(socket, defaultNsp, EventServerMessage, targetRoom, voterUserID, joinMsg, response)
 
 		log.Printf("[%s] ✓ Join request approved for %s to join %s", socketIDStr, requestingUser, room)
 	} else if denied {
@@ -834,16 +833,15 @@ func (cs *ChatServer) handleVoteJoin(socket wsrt.ServerSocket, data interface{},
 			"room":             room,
 			"roomId":           roomID,
 		}
-		cs.emitNamespaceSigned(defaultNsp, EventServerJoinDenied, denialData)
+		cs.emitVisibleMessage(socket, defaultNsp, EventServerJoinDenied, targetRoom, voterUserID, denialMsg, denialData)
 
 		// Broadcast updated message
 		// Don't include users field - we're not updating the user list here
 		response := map[string]interface{}{
-			"messages": map[string][]Message{targetRoom: cs.messages[targetRoom]},
-			"rooms":    cs.rooms,
+			"messages": map[string][]Message{targetRoom: {denialMsg}},
 			// Don't send users field - it would overwrite the client's user list
 		}
-		cs.emitNamespaceSigned(defaultNsp, EventServerMessage, response)
+		cs.emitVisibleMessage(socket, defaultNsp, EventServerMessage, targetRoom, voterUserID, denialMsg, response)
 
 		log.Printf("[%s] ✗ Join request denied for %s to join %s", socketIDStr, requestingUser, room)
 	} else {

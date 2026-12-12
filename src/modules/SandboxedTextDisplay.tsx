@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { BadgeCheck } from 'lucide-react';
 import type { Message } from '../types/types';
 import { TEXT_PLUGIN_MANIFEST, bundledTextArtifact, verifyBundledPlugin } from './builtinText';
@@ -9,13 +10,14 @@ import { parsePluginView, type PluginView } from './renderContract';
 import { showInPageConfirm } from '../utils/inPageDialog';
 import { projectDisplayMessages, selectDisplayMessages } from './messageProjection';
 
-const TextInstance = ({ contextKey, roomId, viewerId, messages, canView, renderThread }: {
+const TextInstance = ({ contextKey, roomId, viewerId, messages, canView, renderThread, badgeContainer }: {
   contextKey: string;
   roomId: string;
   viewerId: string;
   messages: readonly Message[];
   canView: (message: Message) => boolean;
   renderThread: (messages: Message[]) => ReactNode;
+  badgeContainer: HTMLElement | null;
 }) => {
   const [runtime, setRuntime] = useState<RestrictedPluginRuntime | null>(null);
   const [output, setOutput] = useState<PluginView | null>(null);
@@ -53,12 +55,11 @@ const TextInstance = ({ contextKey, roomId, viewerId, messages, canView, renderT
   }, [runtime, projectionKey]);
 
   return <>
-    <div aria-label="Enabled room plugins" role="list" style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '4px 8px' }}>
+    {badgeContainer && createPortal(
       <span role="listitem" style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }}>
         {verified && <span title="App-published Text release; artifact verified"><BadgeCheck size={16} aria-label="First-party, verified by app" /></span>}
         Text
-      </span>
-    </div>
+      </span>, badgeContainer)}
     {error ? <div role="alert">Text display could not be verified or started.</div> :
       <TrustedDisplayFrame contextKey={contextKey} title="Text display plugin" onRequestOpenLink={url => {
         void showInPageConfirm(url,'Open external link','Open').then(confirmed => {

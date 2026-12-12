@@ -2,7 +2,7 @@
 
 ## Layout
 
-- `src/` is the Next.js/TypeScript client. Home page state is in `src/contexts/home/` and `src/hooks/home/`; home panels are in `src/components/home/`.
+- `src/` is the React/TypeScript client built with Rsbuild (entry `src/main.tsx`). Home page state is in `src/contexts/home/` and `src/hooks/home/`; home panels are in `src/components/home/`.
 - `server-go/` is a separate Go module and owns HTTP, WebSocket, encryption, and persistence behavior.
 - Client tests are colocated with source. Go tests are colocated in `server-go/`.
 
@@ -19,7 +19,7 @@
 ## UI and routing footguns
 
 - Do not pass a single JSX fragment to components that use `React.Children.toArray` to count layout children; render each child as a separate top-level expression.
-- The server currently serves root-absolute routes and API paths. Do not add a Next `basePath` without updating `server-go/http.go`.
+- The server currently serves root-absolute routes and API paths. Do not add a client base path without updating `server-go/http.go`.
 - Preserve flex `min-height: 0` and internal scrolling rules in the home layout and server-tab rail.
 
 ## Persistence

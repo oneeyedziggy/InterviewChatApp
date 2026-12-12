@@ -9,6 +9,7 @@ import { warmPrivateKeyBroker } from '../../utils/gpg';
 import { initializeHomeSocket } from '../../utils/homeSocketInitializer';
 import { getBlockedUsers } from '../../utils/userSettings';
 import { type JoinRequest } from '../../contexts/home/homePageTypes';
+import type { RoomOrganization } from '../../utils/homeSocket/categoryOrganization';
 
 type TenantSnapshot = {
   chatValues: Messages;
@@ -82,6 +83,7 @@ type UseHomeSessionLifecycleArgs = {
   getCurrentRoom: () => string;
   getRoomList: () => string[];
   setSocket: (next: Socket | undefined) => void;
+  setRoomOrganization?: (organization: RoomOrganization | undefined) => void;
 };
 
 export const useHomeSessionLifecycle = ({
@@ -112,6 +114,7 @@ export const useHomeSessionLifecycle = ({
   getCurrentRoom,
   getRoomList,
   setSocket,
+  setRoomOrganization,
 }: UseHomeSessionLifecycleArgs) => {
   const initializeSession = async (
     sessionIdToVerify: string,
@@ -164,6 +167,7 @@ export const useHomeSessionLifecycle = ({
         socket.disconnect();
       }
       setSocket(undefined);
+      setRoomOrganization?.(undefined);
       if ((window as any).__socket?.connected) {
         (window as any).__socket.disconnect();
         (window as any).__socket = undefined;
@@ -232,6 +236,7 @@ export const useHomeSessionLifecycle = ({
       username,
     );
     if (authToken && username) {
+      setRoomOrganization?.(undefined);
       setIsSwitchingServer(false);
       console.log('[Home] Calling socketInitializer');
       void initializeHomeSocket({
@@ -257,6 +262,7 @@ export const useHomeSessionLifecycle = ({
         getCurrentRoom,
         getRoomList,
         setSocket,
+        setRoomOrganization,
         setHiddenDmUnreadBaseline,
       }).then((dispose) => {
         if (effectDisposed) {
@@ -266,6 +272,7 @@ export const useHomeSessionLifecycle = ({
         disposeSocket = dispose;
       });
     } else {
+      setRoomOrganization?.(undefined);
       console.log('[Home] No authToken, skipping socket initialization');
     }
 

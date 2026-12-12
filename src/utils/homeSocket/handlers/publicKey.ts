@@ -15,6 +15,7 @@ import { maybeGrantNewMemberAccess } from '../outboundMutations';
 import { normalizeRoomListEntries } from '../roomKeys';
 import { deleteFromSet, deleteKeys } from '../unread';
 import { withVerifiedPayload } from '../serverSignature';
+import { refreshCategoryDirectories } from '../categoryOrganization';
 import { type HomeSocketContext, type RegisterListener } from './context';
 
 /** Unhides the key-transfer DM, flags it unread if new, and requests its data. */
@@ -105,6 +106,9 @@ const storeSenderKeyAndOnboard = async (
     username,
     incomingUserPubKeys: nextUserPubKeys,
   });
+  void refreshCategoryDirectories(ctx, nextUserPubKeys).catch((error) =>
+    console.warn('[Socket] Category directory refresh failed:', error),
+  );
   if (hadSenderKey) {
     return;
   }

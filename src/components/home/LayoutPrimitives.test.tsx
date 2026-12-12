@@ -96,6 +96,47 @@ describe('AppLayoutRow measured desktop split', () => {
     return { ...result, root, width };
   };
 
+  it('does not start mobile carousel dragging from summary or button icons', () => {
+    mobile = true;
+    rootWidth = 375;
+    Object.defineProperty(window, 'innerWidth', {
+      configurable: true,
+      value: 375,
+    });
+    const { container } = render(
+      <AppLayoutRow>
+        <div>
+          <details>
+            <summary aria-label="Actions">
+              <svg data-testid="summary-icon" />
+            </summary>
+          </details>
+          <button type="button"><svg data-testid="button-icon" /></button>
+        </div>
+        <div>Messages</div>
+        <div>People</div>
+      </AppLayoutRow>,
+    );
+    for (const target of [
+      screen.getByTestId('summary-icon'),
+      screen.getByTestId('button-icon'),
+    ]) {
+      const event = new Event('pointerdown', { bubbles: true, cancelable: true });
+      Object.defineProperties(event, {
+        pointerType: { value: 'mouse' },
+        button: { value: 0 },
+        pointerId: { value: 1 },
+        clientX: { value: 0 },
+      });
+      fireEvent(target, event);
+      expect(event.defaultPrevented).toBe(false);
+    }
+    expect(container.querySelector('.app-layout-row')).toHaveAttribute(
+      'data-carousel-mode',
+      'mobile',
+    );
+  });
+
   it('raises a hydrated 14% right preference to 200px without overwriting it', () => {
     localStorage.setItem(RIGHT_KEY, '14');
     const { root, width } = renderLayout();
@@ -114,15 +155,27 @@ describe('AppLayoutRow measured desktop split', () => {
     expect(localStorage.getItem(RIGHT_KEY)).toBe('14');
   });
 
-  it('allows the right minimum above 34% and yields left space to preserve 32% center', () => {
+  it('clamps a hydrated left preference and dragging to 256px without changing mobile sizing', () => {
+    localStorage.setItem(LEFT_KEY, '14');
+    const { width } = renderLayout();
+    expect(width('left')).toBeCloseTo(256);
+    expect(localStorage.getItem(LEFT_KEY)).toBe('14');
+    fireEvent.mouseDown(screen.getAllByRole('separator')[0], { clientX: 356 });
+    fireEvent.mouseMove(window, { clientX: 101 });
+    fireEvent.mouseUp(window);
+    expect(width('left')).toBeCloseTo(256);
+    expect(width('left') + width('center') + width('right') + 8).toBeCloseTo(rootWidth);
+  });
+
+  it('preserves both sidebar minimums when the desktop has limited space', () => {
     rootWidth = 508;
     localStorage.setItem(LEFT_KEY, '34');
     localStorage.setItem(RIGHT_KEY, '14');
     const { width } = renderLayout();
 
     expect(width('right')).toBeCloseTo(200);
-    expect(width('left')).toBeCloseTo(140);
-    expect(width('center')).toBeCloseTo(160);
+    expect(width('left')).toBeCloseTo(256);
+    expect(width('center')).toBeCloseTo(44);
     expect(localStorage.getItem(LEFT_KEY)).toBe('34');
     expect(localStorage.getItem(RIGHT_KEY)).toBe('14');
 
@@ -134,22 +187,19 @@ describe('AppLayoutRow measured desktop split', () => {
     expect(width('center')).toBeCloseTo(460);
   });
 
-  it('keeps the right minimum when a very narrow desktop cannot retain 32% center', () => {
+  it('keeps both sidebar minimums when a very narrow desktop cannot retain center space', () => {
     rootWidth = 258;
     const { width } = renderLayout();
 
     expect(width('right')).toBeCloseTo(200);
-    expect(width('left')).toBe(0);
-    expect(width('center')).toBeCloseTo(50);
-    expect(width('left') + width('center') + width('right') + 8).toBeCloseTo(
-      rootWidth,
-    );
+    expect(width('left')).toBe(256);
+    expect(width('center')).toBe(0);
 
     rootWidth = 188;
     act(() => notifyResize());
 
     expect(width('right')).toBeCloseTo(200);
-    expect(width('left')).toBe(0);
+    expect(width('left')).toBe(256);
     expect(width('center')).toBe(0);
   });
 
@@ -193,8 +243,8 @@ describe('AppLayoutRow measured desktop split', () => {
     fireEvent.mouseMove(window, { clientX: 500 });
     fireEvent.mouseUp(window);
 
-    expect(width('left')).toBeCloseTo(140);
-    expect(width('center')).toBeCloseTo(160);
+    expect(width('left')).toBeCloseTo(256);
+    expect(width('center')).toBeCloseTo(44);
     expect(width('right')).toBeCloseTo(200);
     expect(localStorage.getItem(RIGHT_KEY)).toBe('14');
   });
@@ -206,7 +256,7 @@ describe('AppLayoutRow measured desktop split', () => {
     fireEvent.mouseUp(window);
 
     expect(width('right')).toBeCloseTo(340);
-    expect(width('center')).toBeCloseTo(440);
+    expect(width('center')).toBeCloseTo(404);
     expect(localStorage.getItem(RIGHT_KEY)).toBe('34');
   });
 

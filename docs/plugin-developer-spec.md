@@ -142,6 +142,11 @@ Each default-function call receives the current authorized `messages`, decrypted
 key/pointer/resize/command/tick record. Native text/password inputs, links, controls
 and rich message widgets are excluded from generic key forwarding. Optional `events`
 contains decrypted, sender-verified module events; `replay` indicates historical delivery.
+`moduleDigest` identifies the room's pinned event protocol. For the explicitly
+approved, app-audited Tile World compatibility update only, the verified executing
+artifact has a different digest; the room binding and event signatures retain their
+original digest. The trusted host supplies this game an optional, encrypted-local
+`savedPosition` on initialization. This does not expose a generic storage API.
 
 The host-only adapter types include:
 
@@ -217,6 +222,11 @@ MUST NOT supply those results. Uploaded-release trust entries ship with the app;
 endorsement list starts empty. App-bundled Text/game releases are pinned separately in
 `bundled-releases.json` and verified against exact manifests and gzip bytes. Invalid signatures,
 revocation or substituted releases of reserved first-party IDs reject execution.
+The bundled file remains an array of manifest/artifact pairs. The first entry for an ID is
+the default for new rooms; later entries retain historical pins. Generation keeps existing
+releases, including when a source is absent, and rejects corrupt artifacts or conflicting
+metadata for the same ID and digest. Existing rooms and their consent use their exact pinned
+digest; an unavailable pin is not replaced by the current release.
 
 Publication signs the UTF-8 bytes of
 `JSON.stringify(['plugin-artifact:v1', tenantId, publisherUserId, sha256(rawManifestUTF8), artifactDigest])`.
@@ -260,7 +270,7 @@ channels and resource abuse in real supported browsers, not only jsdom.
 
 ## Future Media Capability
 
-See [webrtc-plugin-spec.md](webrtc-plugin-spec.md). Media capabilities are reserved
+See [phase 38: WebRTC calls](planned-phases/phase-38-webrtc-calls.md). Media capabilities are reserved
 requirements, not currently accepted manifest permissions. Plugins may eventually
 request call controls/layout hints, never tracks or keys. No WebRTC implementation
 or DataChannel text transport is included in v1.

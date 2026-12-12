@@ -69,6 +69,7 @@ class WebSocketClient implements Socket {
       resolve: (result: SocketRequestResult) => void;
       reject: (error: Error) => void;
       timer: number;
+      handledByRequest: boolean;
       result?: Record<string, unknown>;
     }
   >();
@@ -147,7 +148,7 @@ class WebSocketClient implements Socket {
     }
     const operationId = options.operationId ?? crypto.randomUUID();
     const pending = this.outgoingMessages.then(() =>
-      this.sendSigned(event, payload, operationId, sendSocket),
+      this.sendSigned(event, payload, operationId, sendSocket, true),
     );
     this.outgoingMessages = pending.then(
       () => undefined,
@@ -161,6 +162,7 @@ class WebSocketClient implements Socket {
     data: Record<string, unknown>,
     operationId: string,
     sendSocket?: WebSocket, // Original connection for MLS application sends only.
+    handledByRequest = false,
   ): Promise<SocketRequestResult> {
     if (this.manuallyClosed)
       throw new DOMException('Socket closed', 'AbortError');
@@ -200,6 +202,7 @@ class WebSocketClient implements Socket {
         resolve,
         reject,
         timer,
+        handledByRequest,
       });
       this.send(message);
     });
@@ -281,20 +284,25 @@ class WebSocketClient implements Socket {
             }
             if (parsed.event === 'serverActionResult') {
               const result = parsed.payload as Record<string, unknown>;
-              // MLS-only: verify result fields before attaching them to the signed outcome.
+              const waiter =
+                typeof result?.operationId === 'string'
+                  ? this.operationWaiters.get(result.operationId)
+                  : undefined;
+              // Verify sensitive result fields before attaching them to the signed outcome.
               if (typeof result?.action === 'string' &&
-                  result.action.startsWith('clientMls')) {
+                  (result.action.startsWith('clientMls') ||
+                   result.action.startsWith('clientCategory') ||
+                   (result.action === 'newRoom' && waiter?.handledByRequest))) {
                 const { verifyServerEventEnvelope } =
                   await import('./homeSocket/serverSignature');
                 if (!(await verifyServerEventEnvelope(parsed.event, parsed.payload))) {
                   return;
                 }
               }
-              const waiter =
-                typeof result?.operationId === 'string'
-                  ? this.operationWaiters.get(result.operationId)
-                  : undefined;
-              if (waiter) waiter.result = result;
+              if (waiter) {
+                waiter.result = result;
+                if (waiter.handledByRequest && result.action === 'newRoom') return;
+              }
             }
             if (parsed.event === 'authOperationResult') {
               const { verifyServerEventEnvelope } =

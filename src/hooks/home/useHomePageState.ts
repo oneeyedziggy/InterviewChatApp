@@ -8,6 +8,7 @@ import {
 } from '../../contexts/home/homePageTypes';
 import { useHomeAutoDecrypt } from './useHomeAutoDecrypt';
 import { useHomeSessionLifecycle } from './useHomeSessionLifecycle';
+import type { RoomOrganization } from '../../utils/homeSocket/categoryOrganization';
 import {
   encryptJsonForCurrentUser,
   forceReauthToLogin,
@@ -67,6 +68,7 @@ export const useHomePageState = (): HomePageState => {
   const [loggedInUsers, setLoggedInUsers] = useState<string[]>([]);
   const [activeUsers, setActiveUsers] = useState<string[]>([]);
   const [roomList, setRoomList] = useState<string[]>([]);
+  const [roomOrganization, setRoomOrganization] = useState<RoomOrganization>();
   const [leftRooms, setLeftRoomsState] = useState<Set<string>>(new Set());
   const [roomNotifications, setRoomNotifications] = useState<
     Record<string, number>
@@ -175,6 +177,7 @@ export const useHomePageState = (): HomePageState => {
     getCurrentRoom,
     getRoomList,
     setSocket,
+    setRoomOrganization,
   });
 
   useEffect(() => {
@@ -443,6 +446,7 @@ export const useHomePageState = (): HomePageState => {
     userLastSeen,
     activeJoinRequests,
     newRoomName: newRoomNameState,
+    roomOrganization,
     userDraftMessage: userDraftMessageState,
     replyingTo,
     editingMessageTimestamp,

@@ -6,7 +6,7 @@ import {
   requestAccessAction,
   selectVersionAction,
 } from '../../utils/homeActions';
-import { type HomePageState } from '../../contexts/home/homePageTypes';
+import { type HomePageState, type RoomCategorySelection } from '../../contexts/home/homePageTypes';
 import { getDmRoomId, isDmRoom } from '../../utils/dmRooms';
 import {
   decryptSharedAccountPackageForRecipient,
@@ -27,22 +27,31 @@ import {
   unblockUser,
 } from '../../utils/userSettings';
 import { getUtf8ByteLength } from '../../utils/messages';
+import { countUnicodeCodePoints, normalizeRoomName } from '../../utils/unicode';
+import { requireValidNameLength } from '../../utils/nameValidation';
 import {
   getUserIdByUsername,
-  getUsernameByUserId,
   requireRoomIdByName,
   requireCurrentUserId as requireUserIdByUsername,
   getCurrentUserId,
-  requireCurrentUserId,
   captureIdentityScope,
 } from '../../utils/identityMap';
 import { emitSignedMutation } from '../../utils/socketAuth';
+import { canManageRooms, renameRegularRoom, deleteRegularRoom } from '../../utils/homeSocket/roomManagement';
 import { showInPageConfirm } from '../../utils/inPageDialog';
 import { getMlsRoomParticipantIds } from '../../utils/mls/roomParticipants';
 import type { RoomDisplayChoice } from '../../modules/contract';
+import {
+  createRoomCategory,
+  moveRoomToCategory,
+  renameRoomCategory,
+  deleteRoomCategory,
+  reorderRoomCategory,
+  reorderCategoryRoom as reorderSharedRoom,
+} from '../../utils/homeSocket/categoryOrganization';
 
 async function roomNameHash(roomName: string): Promise<string> {
-  const normalized = roomName.trim().toLowerCase();
+  const normalized = normalizeRoomName(roomName);
   const bytes = new TextEncoder().encode(normalized);
   const digest = await crypto.subtle.digest('SHA-256', bytes);
   return Array.from(new Uint8Array(digest))
@@ -65,7 +74,7 @@ export function useHomePageActions(state: HomePageState) {
 
   const roomNameExists = (roomName: string) =>
     state.roomList.some(
-      (room) => room.trim().toLowerCase() === roomName.trim().toLowerCase(),
+      (room) => normalizeRoomName(room) === normalizeRoomName(roomName),
     );
 
   const doSend = async () => {
@@ -173,25 +182,30 @@ export function useHomePageActions(state: HomePageState) {
     }
   };
 
-  const makeNewRoom = async (display?: RoomDisplayChoice) => {
+  const makeNewRoom = async (display?: RoomDisplayChoice, category?: RoomCategorySelection) => {
     try {
       const socket = state.getSocket();
       const roomName = state.newRoomName.trim();
+      requireValidNameLength(roomName, 'Room name');
       if (!socket?.connected) {
+        if (category) throw new Error('Unable to create room. Please reconnect and try again.');
         alert('Unable to create room. Please reconnect and try again.');
         return;
       }
       if (!roomName) {
+        if (category) throw new Error('Please enter a room name and try again.');
         alert('Please enter a room name and try again.');
         return;
       }
       if (roomNameExists(roomName)) {
+        if (category) throw new Error('A room with that name already exists. Please choose another name.');
         alert(
           'A room with that name already exists. Please choose another name.',
         );
         return;
       }
       if (!state.username) {
+        if (category) throw new Error('Unable to create room. Please log in again and retry.');
         alert('Unable to create room. Please log in again and retry.');
         return;
       }
@@ -199,6 +213,7 @@ export function useHomePageActions(state: HomePageState) {
       const keys = await loadKeysAsync();
       const sessionId = state.authToken || keys?.sessionId;
       if (!keys?.privateKey || !keys.publicKey || !sessionId) {
+        if (category) throw new Error('Unable to create room. Please log in again and retry.');
         alert('Unable to create room. Please log in again and retry.');
         return;
       }
@@ -206,6 +221,7 @@ export function useHomePageActions(state: HomePageState) {
       // mapping (never mint a new one) for legacy accounts.
       const userId = keys.userId || getUserIdByUsername(state.username);
       if (!userId) {
+        if (category) throw new Error('Unable to create room. Please log in again and retry.');
         alert('Unable to create room. Please log in again and retry.');
         return;
       }
@@ -221,23 +237,49 @@ export function useHomePageActions(state: HomePageState) {
         keys.publicKey,
       );
       const normalizedRoomNameHash = await roomNameHash(roomName);
-      const displayFields = display ? {
-        moduleId: display.moduleId,
-        moduleDigest: display.moduleDigest,
-        moduleParamsCiphertext: display.params
-          ? await encryptForAllUsers(JSON.stringify(display.params), filteredPubKeys, keys.publicKey)
-          : '',
-      } : {};
+      const displayFields = display
+        ? {
+            moduleId: display.moduleId,
+            moduleDigest: display.moduleDigest,
+            moduleParamsCiphertext: display.params
+              ? await encryptForAllUsers(
+                  JSON.stringify(display.params),
+                  filteredPubKeys,
+                  keys.publicKey,
+                )
+              : '',
+          }
+        : {};
       if (!socket.connected) {
+        if (category) throw new Error('Unable to create room. Please reconnect and try again.');
         alert('Unable to create room. Please reconnect and try again.');
         return;
       }
 
-      await emitSignedMutation(socket, {
+      if (category) {
+        if (!socket.request) throw new Error('Room creation is unavailable. Please reconnect and try again.');
+        const response = await socket.request(SOCKET_EVENTS.CLIENT_NEW_ROOM, {
+          roomNameCiphertext,
+          roomNameHash: normalizedRoomNameHash,
+          nameLength: countUnicodeCodePoints(roomName),
+          roomDirectoryUpdatedAt,
+          categoryId: category.categoryId,
+          categoryRevision: category.revision,
+          ...displayFields,
+        });
+        if (!response.outcome.success) {
+          throw new Error(response.outcome.message || 'Room creation failed.');
+        }
+        if (response.result?.action !== 'newRoom' || response.result.success !== true) {
+          throw new Error('Missing verified room creation result.');
+        }
+      } else {
+        await emitSignedMutation(socket, {
         event: SOCKET_EVENTS.CLIENT_NEW_ROOM,
         payload: {
           roomNameCiphertext,
           roomNameHash: normalizedRoomNameHash,
+          nameLength: countUnicodeCodePoints(roomName),
           roomDirectoryUpdatedAt,
           ...displayFields,
           userId,
@@ -248,25 +290,75 @@ export function useHomePageActions(state: HomePageState) {
         claims: {
           roomNameCiphertext,
           roomNameHash: normalizedRoomNameHash,
+          nameLength: String(countUnicodeCodePoints(roomName)),
           roomDirectoryUpdatedAt: String(roomDirectoryUpdatedAt),
           ...displayFields,
         },
-      });
+        });
+      }
       state.setNewRoomName('');
     } catch (error) {
       console.error('[RoomCreate] Failed to submit room creation', error);
+      if (category) throw error;
       alert(
         'Unable to create room. Please try again. If the problem continues, log in again.',
       );
     }
   };
 
-  const onNewRoomKeyDownHandler = (
-    e: React.KeyboardEvent<HTMLInputElement>,
-  ) => {
-    if (e.key === 'Enter') {
-      void makeNewRoom();
+  const organizationContext = () => {
+    const socket = state.getSocket();
+    if (!socket?.connected || !state.roomOrganization) {
+      throw new Error('Room organization is not synchronized. Please reconnect and retry.');
     }
+    return { socket, organization: state.roomOrganization };
+  };
+  const createCategory = async (label: string) => {
+    const { socket, organization } = organizationContext();
+    return createRoomCategory(socket, label, organization.revision);
+  };
+  const roomManagementContext = (room: string) => {
+    if (!canManageRooms(state.username, state.authToken) || isDmRoom(room)) {
+      throw new Error('Room management permission is required.');
+    }
+    return organizationContext();
+  };
+  const renameRoom = async (room: string, label: string) => {
+    const { socket } = roomManagementContext(room);
+    if (state.roomList.some(value => value !== room && normalizeRoomName(value) === normalizeRoomName(label))) {
+      throw new Error('A room with that name already exists.');
+    }
+    await renameRegularRoom(socket, room, label);
+  };
+  const deleteRoom = async (room: string) => {
+    const { socket, organization } = roomManagementContext(room);
+    await deleteRegularRoom(socket, room, organization.revision);
+  };
+  const moveRoomCategory = async (room: string, categoryId: string) => {
+    const { socket, organization } = organizationContext();
+    await moveRoomToCategory(socket, requireRoomIdByName(room), categoryId, organization.revision);
+  };
+  const renameCategory = async (categoryId: string, label: string) => {
+    const { socket, organization } = organizationContext();
+    const category = organization.categories.find(item => item.id === categoryId);
+    if (!category) throw new Error('Category is no longer available.');
+    if (organization.categories.some(item => item.id !== categoryId && item.label &&
+      normalizeRoomName(item.label) === normalizeRoomName(label))) {
+      throw new Error('A category with that name already exists.');
+    }
+    await renameRoomCategory(socket, category, label, organization.revision);
+  };
+  const deleteCategory = async (categoryId: string, destinationId: string) => {
+    const { socket, organization } = organizationContext();
+    await deleteRoomCategory(socket, categoryId, destinationId, organization.revision);
+  };
+  const reorderCategory = async (categoryId: string, beforeId?: string) => {
+    const { socket, organization } = organizationContext();
+    await reorderRoomCategory(socket, categoryId, beforeId, organization.revision);
+  };
+  const reorderCategoryRoom = async (categoryId: string, roomId: string, beforeId?: string) => {
+    const { socket, organization } = organizationContext();
+    await reorderSharedRoom(socket, categoryId, roomId, beforeId, organization.revision);
   };
 
   const hideRoom = (room: string) => {
@@ -718,9 +810,17 @@ export function useHomePageActions(state: HomePageState) {
     doSend,
     onDraftKeyDownHandler,
     makeNewRoom,
+    canManageRooms: canManageRooms(state.username, state.authToken),
+    renameRoom,
+    deleteRoom,
+    createCategory,
+    moveRoomCategory,
+    renameCategory,
+    deleteCategory,
+    reorderCategory,
+    reorderCategoryRoom,
     hideRoom,
     showRoom,
-    onNewRoomKeyDownHandler,
     handleMessageUser,
     handleSendPublicKeyToUser,
     handleImportTransferredAccount,

@@ -117,6 +117,7 @@ export const ensureDefaultRoomExists = async (args: {
   if (hasGeneral) {
     return;
   }
+  if (roomIds.some(roomId => !isDmRoom(roomId))) return;
 
   const keys = await loadKeysAsync();
   if (!keys?.publicKey) {
@@ -141,13 +142,13 @@ export const ensureDefaultRoomExists = async (args: {
     keys.userId || getCurrentUserId() || getUserIdByUsername(username);
   if (!userId) return;
   const roomDirectoryUpdatedAt = Date.now();
-
   try {
     await emitSignedMutation(socket, {
       event: SOCKET_EVENTS.CLIENT_NEW_ROOM,
       payload: {
         roomNameCiphertext,
         roomNameHash: hashedRoomName,
+        nameLength: Array.from(DEFAULT_ROOM).length,
         roomDirectoryUpdatedAt,
         userId,
         sessionId: authToken,
@@ -157,6 +158,7 @@ export const ensureDefaultRoomExists = async (args: {
       claims: {
         roomNameCiphertext,
         roomNameHash: hashedRoomName,
+        nameLength: String(Array.from(DEFAULT_ROOM).length),
         roomDirectoryUpdatedAt: String(roomDirectoryUpdatedAt),
       },
     });

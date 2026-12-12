@@ -253,6 +253,7 @@ describe('websocketClient', () => {
     const pending = socket.request!('clientMlsAcquireLease', { deviceId: 'd' }, {
       operationId: 'operation-mls-000001',
     });
+
     await vi.waitFor(() => expect(wire.send).toHaveBeenCalledOnce());
     wire.receive('serverActionResult', {
       operationId: 'operation-other-0001',
@@ -279,7 +280,36 @@ describe('websocketClient', () => {
     socket.disconnect();
   });
 
-  it('does not trust an unverified MLS action result even when the outcome succeeds', async () => {
+  it('lets a room creation request handle its own failure without a duplicate global alert', async () => {
+    authMocks.signTransportRequest.mockImplementation(async (args) => ({
+      operationId: args.operationId, sequence: 7, signature: 'signature',
+    }));
+    const socket = connectWebSocket('http://localhost');
+    const wire = FakeWebSocket.instances[0];
+    wire.readyState = FakeWebSocket.OPEN;
+    wire.onopen?.();
+    const globalResult = vi.fn();
+    socket.on('serverActionResult', globalResult);
+    const pending = socket.request!('clientNewRoom', {}, { operationId: 'room-operation' });
+    await vi.waitFor(() => expect(wire.send).toHaveBeenCalledOnce());
+    wire.receive('serverActionResult', {
+      operationId: 'room-operation', action: 'newRoom', success: false, code: 'room_exists',
+    });
+    wire.receive('authOperationResult', {
+      operationId: 'room-operation', sequence: 7, success: false, code: 'room_exists',
+    });
+    await expect(pending).resolves.toMatchObject({ outcome: { code: 'room_exists' } });
+    expect(globalResult).not.toHaveBeenCalled();
+    socket.disconnect();
+  });
+
+  it.each([
+    ['clientMlsCommit', 'clientMlsCommit'],
+    ['clientCategoryCreate', 'clientCategoryCreate'],
+    ['clientNewRoom', 'newRoom'],
+  ])(
+    'does not trust an unverified %s action result even when the outcome succeeds',
+    async (event, action) => {
     authMocks.signTransportRequest.mockImplementation(async (args) => ({
       operationId: args.operationId,
       sequence: 7,
@@ -292,16 +322,17 @@ describe('websocketClient', () => {
     const wire = FakeWebSocket.instances[0];
     wire.readyState = FakeWebSocket.OPEN;
     wire.onopen?.();
-    const pending = socket.request!('clientMlsCommit', {}, {
+    const pending = socket.request!(event, {}, {
       operationId: 'operation-mls-000002',
     });
     await vi.waitFor(() => expect(wire.send).toHaveBeenCalledOnce());
     wire.receive('serverActionResult', {
       operationId: 'operation-mls-000002',
-      action: 'clientMlsCommit',
+      action,
       success: true,
       serverSeq: 1,
-    });
+      },
+    );
     wire.receive('authOperationResult', {
       operationId: 'operation-mls-000002', sequence: 7, success: true,
     });

@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HomePageState } from '../../contexts/home/homePageTypes';
 import { SOCKET_EVENTS } from '../../constants';
 import { useHomePageActions } from './useHomePageActions';
+import { createRoomCategory, renameRoomCategory } from '../../utils/homeSocket/categoryOrganization';
+import { renameRegularRoom } from '../../utils/homeSocket/roomManagement';
 
 const mocks = vi.hoisted(() => ({
   loadKeysAsync: vi.fn(),
@@ -52,14 +54,16 @@ describe('useHomePageActions makeNewRoom', () => {
     publicKey: 'public-key',
   };
   let state: HomePageState;
-  let socket: { connected: boolean; emit: ReturnType<typeof vi.fn> };
+  let socket: { connected: boolean; emit: ReturnType<typeof vi.fn>; request: ReturnType<typeof vi.fn> };
   let alertMock: ReturnType<typeof vi.fn>;
   let digestMock: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     vi.resetAllMocks();
     localStorage.clear();
-    socket = { connected: true, emit: vi.fn() };
+    socket = { connected: true, emit: vi.fn(), request: vi.fn().mockResolvedValue({
+      outcome: { success: true }, result: { action: 'newRoom', success: true },
+    }) };
     state = {
       username: 'alice',
       authToken: 'active-session',
@@ -98,6 +102,23 @@ describe('useHomePageActions makeNewRoom', () => {
     expect(state.setNewRoomName).not.toHaveBeenCalled();
     expect(mocks.requireUserIdByUsername).not.toHaveBeenCalled();
   };
+
+  it('rejects overlong room/category changes even when their forms are bypassed', async () => {
+    const label = '😀'.repeat(101);
+    state.newRoomName = label;
+    await expect(useHomePageActions(state).makeNewRoom(undefined, {
+      categoryId: 'default', revision: 0,
+    })).rejects.toThrow('100 characters');
+    const connection = state.getSocket()!;
+    await expect(renameRegularRoom(connection, 'general', label)).rejects.toThrow('100 characters');
+    await expect(createRoomCategory(connection, label, 0)).rejects.toThrow('100 characters');
+    await expect(renameRoomCategory(connection, {
+      id: 'default', label: 'Rooms', directoryUpdatedAt: 0, roomIds: [],
+    }, label, 0)).rejects.toThrow('100 characters');
+    expect(mocks.loadKeysAsync).not.toHaveBeenCalled();
+    expect(socket.request).not.toHaveBeenCalled();
+    expect(mocks.emitSignedMutation).not.toHaveBeenCalled();
+  });
 
   it.each(['absent', 'disconnected'])(
     'reports an %s connection',
@@ -201,6 +222,52 @@ describe('useHomePageActions makeNewRoom', () => {
     expect(mocks.emitSignedMutation).not.toHaveBeenCalled();
   });
 
+  it('binds the selected category and revision to the room creation', async () => {
+    await useHomePageActions(state).makeNewRoom({
+      moduleId: 'text@1',
+      moduleDigest: 'a'.repeat(64),
+    }, {
+      categoryId: 'server-category',
+      revision: 4,
+    });
+    expect(socket.request).toHaveBeenCalledWith(
+      SOCKET_EVENTS.CLIENT_NEW_ROOM,
+      expect.objectContaining({
+        categoryId: 'server-category',
+        categoryRevision: 4,
+        moduleId: 'text@1',
+        moduleDigest: 'a'.repeat(64),
+      }),
+    );
+    expect(state.setNewRoomName).toHaveBeenCalledWith('');
+  });
+
+  it('keeps the room draft when the server rejects category selection', async () => {
+    socket.request.mockResolvedValue({ outcome: { success: false, message: 'Room organization changed; refresh and retry' } });
+    await expect(useHomePageActions(state).makeNewRoom(undefined, {
+      categoryId: 'server-category', revision: 4,
+    })).rejects.toThrow('Room organization changed');
+    expect(state.setNewRoomName).not.toHaveBeenCalled();
+  });
+
+  it('rejects Unicode-equivalent duplicate names even when bypassing the dialog', async () => {
+    state.roomList = ['Café'];
+    state.newRoomName = '  CAFE\u0301  ';
+    await expect(useHomePageActions(state).makeNewRoom(undefined, {
+      categoryId: 'server-category', revision: 4,
+    })).rejects.toThrow('already exists');
+    expect(socket.request).not.toHaveBeenCalled();
+    expect(state.setNewRoomName).not.toHaveBeenCalled();
+  });
+
+  it('keeps the room draft when the verified creation result is missing', async () => {
+    socket.request.mockResolvedValue({ outcome: { success: true } });
+    await expect(useHomePageActions(state).makeNewRoom(undefined, {
+      categoryId: 'server-category', revision: 4,
+    })).rejects.toThrow('Missing verified room creation result');
+    expect(state.setNewRoomName).not.toHaveBeenCalled();
+  });
+
   it.each(['authoritative', 'existing mapping'])(
     'submits using the %s identity and clears only after submission',
     async (identity) => {
@@ -219,6 +286,7 @@ describe('useHomePageActions makeNewRoom', () => {
         event: SOCKET_EVENTS.CLIENT_NEW_ROOM,
         payload: {
           roomNameCiphertext: 'encrypted-room-name',
+          nameLength: 8,
           roomNameHash: '0102',
           roomDirectoryUpdatedAt: expect.any(Number),
           userId,
@@ -228,6 +296,7 @@ describe('useHomePageActions makeNewRoom', () => {
         sessionId: keys.sessionId,
         claims: {
           roomNameCiphertext: 'encrypted-room-name',
+          nameLength: '8',
           roomNameHash: '0102',
           roomDirectoryUpdatedAt: expect.any(String),
         },

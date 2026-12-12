@@ -23,7 +23,7 @@ export const registerIdentityRefreshHandler = (
         ctx.refreshDisplayedUserLists();
 
         if (applied.roomApplied > 0) {
-          ctx.reconcileCurrentRoomWithResolvedName(
+          ctx.reconcileRoomsWithResolvedNames(
             'identity directory refresh',
           );
         }

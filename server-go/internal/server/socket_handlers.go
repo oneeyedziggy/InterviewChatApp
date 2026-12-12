@@ -888,13 +888,14 @@ func (cs *ChatServer) emitDebouncedLeave(userID string, deadlineUnixNano int64) 
 	if cs.roomMembers[targetRoomID] != nil {
 		delete(cs.roomMembers[targetRoomID], userID)
 	}
+	nsp := cs.defaultNsp
 	cs.mu.Unlock()
 
-	if cs.defaultNsp != nil {
+	if nsp != nil {
 		response := map[string]interface{}{
 			"messages": map[string][]Message{targetRoom: {msg}},
 		}
-		cs.emitNamespaceSigned(cs.defaultNsp, EventServerMessage, response)
+		cs.emitVisibleMessage(nil, nsp, EventServerMessage, targetRoom, "", msg, response)
 	}
 	cs.broadcastUserListUpdate()
 	log.Printf("[presence] ✓ Emitted debounced leave message for %s", userID)
@@ -938,6 +939,10 @@ func emitActionResult(
 func (cs *ChatServer) SetupSocketHandlers(sio *wsrt.Server) {
 	log.Println("===== SETTING UP SOCKET HANDLERS =====")
 
+	if cs.auth != nil {
+		sio.SetBroadcastAuthorizer(cs.authorizeSocketBroadcast)
+	}
+
 	// Get the default namespace
 	defaultNsp := sio.Of("/")
 
@@ -976,6 +981,7 @@ func (cs *ChatServer) SetupSocketHandlers(sio *wsrt.Server) {
 			// Remove user from active users list and schedule a debounced leave message.
 			// Quick reconnects (e.g. page refresh) cancel this pending leave.
 			cs.mu.Lock()
+			delete(cs.deliverySockets, socketIDStr)
 			var disconnectedUserID string
 			var leaveDeadline int64
 			for userID, sessionID := range cs.users {
@@ -1009,6 +1015,16 @@ func (cs *ChatServer) SetupSocketHandlers(sio *wsrt.Server) {
 
 		// Register CLIENT_NEW_ROOM handler
 		socket.OnEvent(EventClientNewRoom, func(roomName interface{}) { cs.handleNewRoom(socket, roomName, defaultNsp) })
+		socket.OnEvent(EventClientCategoryCreate, func(data interface{}) { cs.handleCategoryCreate(socket, data, defaultNsp) })
+		socket.OnEvent(EventClientRoomRename, func(data interface{}) { cs.handleRoomManagement(socket, data, defaultNsp, false) })
+		socket.OnEvent(EventClientRoomDelete, func(data interface{}) { cs.handleRoomManagement(socket, data, defaultNsp, true) })
+		socket.OnEvent(EventClientCategoryMoveRoom, func(data interface{}) { cs.handleCategoryMoveRoom(socket, data, defaultNsp) })
+		socket.OnEvent(EventClientCategoryRefresh, func(data interface{}) { cs.handleCategoryRefresh(socket, data, defaultNsp) })
+		socket.OnEvent(EventClientCategoryRename, func(data interface{}) { cs.handleCategoryRename(socket, data, defaultNsp) })
+		socket.OnEvent(EventClientCategoryDelete, func(data interface{}) { cs.handleCategoryDelete(socket, data, defaultNsp) })
+		socket.OnEvent(EventClientCategoryReorder, func(data interface{}) { cs.handleCategoryReorder(socket, data, defaultNsp, false) })
+		socket.OnEvent(EventClientCategoryReorderRoom, func(data interface{}) { cs.handleCategoryReorder(socket, data, defaultNsp, true) })
+		socket.OnEvent(EventClientCategoryActivity, func(data interface{}) { cs.handleCategoryActivity(socket, data) })
 
 		socket.OnEvent(EventClientSendPublicKey, func(data interface{}) { cs.handleSendPublicKey(socket, data, defaultNsp) })
 

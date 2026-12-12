@@ -14,6 +14,7 @@ import (
 
 type usernameRequest struct {
 	UsernameClaim
+	UsernameLength int64 `json:"usernameLength"`
 	SessionID string `json:"sessionId"`
 	InviteCode string `json:"inviteCode"`
 	PublicKey string `json:"publicKey"`
@@ -105,6 +106,9 @@ func (cs *ChatServer) handleUsernameRequest(w http.ResponseWriter,r *http.Reques
 	if json.NewDecoder(r.Body).Decode(&req)!=nil || !validUsernameClaim(req.UsernameHash,req.UsernameCiphertext,req.UsernamePolicyVersion,replace) {
 		writeUsernameError(w,400,"invalid_username_claim","Invalid username claim"); return
 	}
+	if !validNameLength(req.UsernameLength) {
+		writeUsernameError(w,400,"invalid_name_length","Username must be between 1 and 100 characters"); return
+	}
 	cs.registrationMu.Lock()
 	defer cs.registrationMu.Unlock()
 	self := ""
@@ -113,7 +117,7 @@ func (cs *ChatServer) handleUsernameRequest(w http.ResponseWriter,r *http.Reques
 		cs.mu.RLock()
 		key := cs.userPubKeys[req.UserID]
 		cs.mu.RUnlock()
-		if key=="" || !cs.verifyUsernameProof(key,[]any{"username-availability:v1",cs.serverID,req.UserID,req.UsernameHash,req.Timestamp,req.Nonce},req.Timestamp,req.Nonce,req.Signature) {
+		if key=="" || !cs.verifyUsernameProof(key,[]any{"username-availability:v2",cs.serverID,req.UserID,req.UsernameHash,req.Timestamp,req.Nonce,req.UsernameLength},req.Timestamp,req.Nonce,req.Signature) {
 			writeUsernameError(w,401,"unauthorized","Invalid account proof"); return
 		}
 		self=req.UserID
@@ -158,6 +162,9 @@ func (cs *ChatServer) publishUsernameClaim(claim UsernameClaim, publicKey string
 }
 
 func (cs *ChatServer) registerUsernameLogin(w http.ResponseWriter,r *http.Request,req LoginRequest) {
+	if !validNameLength(req.UsernameLength) {
+		writeUsernameError(w,400,"invalid_name_length","Username must be between 1 and 100 characters"); return
+	}
 	if !validUsernameClaim(req.UsernameHash,req.UsernameCiphertext,req.UsernamePolicyVersion,true) {
 		writeUsernameError(w,400,"invalid_username_claim","Invalid username claim"); return
 	}
@@ -165,7 +172,7 @@ func (cs *ChatServer) registerUsernameLogin(w http.ResponseWriter,r *http.Reques
 		writeUsernameError(w,400,"invalid_username_claim","Invalid public key"); return
 	}
 	if !cs.allowUsernameRequest(r) { writeUsernameError(w,429,"rate_limited","Too many requests"); return }
-	if !cs.verifyUsernameProof(req.PublicKey,[]any{"username-register:v1",cs.usernameNamespace,req.UserID,req.UsernameHash,req.UsernameCiphertext,req.Timestamp,req.Nonce},req.Timestamp,req.Nonce,req.Signature) {
+	if !cs.verifyUsernameProof(req.PublicKey,[]any{"username-register:v2",cs.usernameNamespace,req.UserID,req.UsernameHash,req.UsernameCiphertext,req.Timestamp,req.Nonce,req.UsernameLength},req.Timestamp,req.Nonce,req.Signature) {
 		writeUsernameError(w,401,"unauthorized","Invalid registration proof"); return
 	}
 	claim,existing,err := cs.store.RegisterUsername(Registration{UsernameClaim:UsernameClaim{UserID:req.UserID,UsernameHash:req.UsernameHash,UsernameCiphertext:req.UsernameCiphertext,UsernamePolicyVersion:1},PublicKey:req.PublicKey,InviteCode:req.InviteCode})

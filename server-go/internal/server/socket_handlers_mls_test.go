@@ -1003,46 +1003,50 @@ func TestMLSKeyPackageInventoryChecksLeaseAndCompatibleCount(t *testing.T) {
 	mlsTestResult(t, f.sockets[0], EventMLSKeyPackageInventory, true, "ok")
 }
 
-func TestMLSActionResultIsSigned(t *testing.T) {
-	cs := newIntegrationTestServer(t)
-	wire := newFakeServerSocket("mls-result")
-	socket := &authenticatedSocket{ServerSocket: wire, server: cs, result: &authOperationResult{}, operationID: "operation"}
-	payload := map[string]interface{}{
-		"action": EventMLSCommit, "success": true, "code": "ok", "serverSeq": int64(4),
-	}
-	socket.Emit(EventServerActionResult, payload)
-	result := mlsTestResult(t, wire, EventMLSCommit, true, "ok")
-	check := func(result map[string]interface{}) {
-		t.Helper()
-		proof, ok := result["serverAuth"].(serverOutboundAuth)
-		if !ok || proof.Event != EventServerActionResult {
-			t.Fatal("MLS action result is not signed")
-		}
-		unsigned := make(map[string]interface{}, len(result)-1)
-		for key, value := range result {
-			if key != "serverAuth" {
-				unsigned[key] = value
+func TestActionResultsAreSigned(t *testing.T) {
+	for _, action := range []string{EventMLSCommit, EventClientCategoryCreate, "newRoom"} {
+		t.Run(action, func(t *testing.T) {
+			cs := newIntegrationTestServer(t)
+			wire := newFakeServerSocket("mls-result")
+			socket := &authenticatedSocket{ServerSocket: wire, server: cs, result: &authOperationResult{}, operationID: "operation"}
+			payload := map[string]interface{}{
+				"action": action, "success": true, "code": "ok", "serverSeq": int64(4),
 			}
-		}
-		encoded, err := json.Marshal(unsigned)
-		if err != nil {
-			t.Fatal(err)
-		}
-		digest := sha256.Sum256(encoded)
-		if proof.PayloadHash != hex.EncodeToString(digest[:]) {
-			t.Fatal("MLS action result signature does not cover its payload")
-		}
-		if err := verifyAuthSignature(cs.serverPublicKey, buildServerSigningInput(proof), proof.Signature, time.Now()); err != nil {
-			t.Fatal(err)
-		}
+			socket.Emit(EventServerActionResult, payload)
+			result := mlsTestResult(t, wire, action, true, "ok")
+			check := func(result map[string]interface{}) {
+				t.Helper()
+				proof, ok := result["serverAuth"].(serverOutboundAuth)
+				if !ok || proof.Event != EventServerActionResult {
+					t.Fatal("action result is not signed")
+				}
+				unsigned := make(map[string]interface{}, len(result)-1)
+				for key, value := range result {
+					if key != "serverAuth" {
+						unsigned[key] = value
+					}
+				}
+				encoded, err := json.Marshal(unsigned)
+				if err != nil {
+					t.Fatal(err)
+				}
+				digest := sha256.Sum256(encoded)
+				if proof.PayloadHash != hex.EncodeToString(digest[:]) {
+					t.Fatal("action result signature does not cover its payload")
+				}
+				if err := verifyAuthSignature(cs.serverPublicKey, buildServerSigningInput(proof), proof.Signature, time.Now()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			check(result)
+			var replay map[string]interface{}
+			if err := json.Unmarshal(socket.result.Events[0].Payload, &replay); err != nil {
+				t.Fatal(err)
+			}
+			cs.emitSocketSigned(wire, EventServerActionResult, replay)
+			check(mlsTestResult(t, wire, action, true, "ok"))
+		})
 	}
-	check(result)
-	var replay map[string]interface{}
-	if err := json.Unmarshal(socket.result.Events[0].Payload, &replay); err != nil {
-		t.Fatal(err)
-	}
-	cs.emitSocketSigned(wire, EventServerActionResult, replay)
-	check(mlsTestResult(t, wire, EventMLSCommit, true, "ok"))
 }
 
 func (f mlsTestFixture) commitWithWelcome(t *testing.T, event string, groupID string, epoch int, recipients ...*testUserSigner) {

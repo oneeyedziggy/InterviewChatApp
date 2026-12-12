@@ -90,6 +90,20 @@ describe('JoinServerAsDialog', () => {
     );
   });
 
+  it('explains and blocks an overlong username when joining or changing a membership name', async () => {
+    render(<JoinServerAsDialog invite={invite} onClose={vi.fn()} onJoined={vi.fn()} />);
+    const input = screen.getByRole('textbox', { name: 'Username' });
+    await waitFor(() => expect(input).toHaveValue('originaluser'));
+    fireEvent.change(input, { target: { value: '😀'.repeat(101) } });
+    expect(screen.getByRole('alert')).toHaveTextContent('Username must be at most 100 characters');
+    expect(screen.getByRole('button', { name: 'Join server' })).toBeDisabled();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(joinServerFromInvite).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: '😀'.repeat(100) } });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Join server' })).toBeEnabled();
+  });
+
   it('keeps a colliding name visible and blocks joining until it is changed', async () => {
     fetchMock.mockReset();
     fetchMock

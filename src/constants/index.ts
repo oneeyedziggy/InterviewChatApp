@@ -1,5 +1,6 @@
 export const DEFAULT_ROOM = 'general';
 export const VALIDATION = {
+  MAX_NAME_LENGTH: 100,
   MIN_USERNAME_LENGTH: 8,
   MIN_PASSWORD_LENGTH: 10,
   MAX_PASSWORD_LENGTH_EXCLUSIVE: 256,
@@ -8,6 +9,9 @@ export const VALIDATION = {
 export const SOCKET_EVENTS = {
   CLIENT_MESSAGE: 'clientMessage',
   CLIENT_NEW_ROOM: 'clientNewRoom',
+  CLIENT_ROOM_RENAME: 'clientRoomRename',
+  CLIENT_ROOM_DELETE: 'clientRoomDelete',
+  SERVER_ROOM_UPDATED: 'serverRoomUpdated',
   CLIENT_DISCONNECTING: 'clientDisconnecting',
   CLIENT_REQUEST_ACCESS: 'clientRequestAccess',
   CLIENT_GRANT_ACCESS: 'clientGrantAccess',
@@ -32,6 +36,15 @@ export const SOCKET_EVENTS = {
   CLIENT_DELETE_MESSAGE: 'clientDeleteMessage',
   CLIENT_SEND_PUBLIC_KEY: 'clientSendPublicKey',
   CLIENT_IDENTITY_DIRECTORY_REFRESH: 'clientIdentityDirectoryRefresh',
+  CLIENT_CATEGORY_CREATE: 'clientCategoryCreate',
+  CLIENT_CATEGORY_MOVE_ROOM: 'clientCategoryMoveRoom',
+  CLIENT_CATEGORY_REFRESH: 'clientCategoryRefresh',
+  CLIENT_CATEGORY_RENAME: 'clientCategoryRename',
+  CLIENT_CATEGORY_DELETE: 'clientCategoryDelete',
+  CLIENT_CATEGORY_REORDER: 'clientCategoryReorder',
+  CLIENT_CATEGORY_REORDER_ROOM: 'clientCategoryReorderRoom',
+  CLIENT_CATEGORY_ACTIVITY: 'clientCategoryActivity',
+  SERVER_ROOM_ORGANIZATION: 'serverRoomOrganization',
   SERVER_PUBLIC_KEY_RECEIVED: 'serverPublicKeyReceived',
   SERVER_IDENTITY_DIRECTORY_REFRESH: 'serverIdentityDirectoryRefresh',
   SERVER_VOTE_UPDATE: 'serverVoteUpdate',

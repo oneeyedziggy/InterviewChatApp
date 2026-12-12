@@ -18,6 +18,9 @@ const (
 const (
 	EventClientMessage                  = "clientMessage"
 	EventClientNewRoom                  = "clientNewRoom"
+	EventClientRoomRename               = "clientRoomRename"
+	EventClientRoomDelete               = "clientRoomDelete"
+	EventServerRoomUpdated              = "serverRoomUpdated"
 	EventClientDisconnecting            = "clientDisconnecting"
 	EventClientRequestAccess            = "clientRequestAccess"
 	EventClientGrantAccess              = "clientGrantAccess"
@@ -33,6 +36,15 @@ const (
 	EventClientDeleteMessage            = "clientDeleteMessage"
 	EventClientSendPublicKey            = "clientSendPublicKey"
 	EventClientIdentityDirectoryRefresh = "clientIdentityDirectoryRefresh"
+	EventClientCategoryCreate           = "clientCategoryCreate"
+	EventClientCategoryMoveRoom         = "clientCategoryMoveRoom"
+	EventClientCategoryRefresh          = "clientCategoryRefresh"
+	EventClientCategoryRename           = "clientCategoryRename"
+	EventClientCategoryDelete           = "clientCategoryDelete"
+	EventClientCategoryReorder          = "clientCategoryReorder"
+	EventClientCategoryReorderRoom      = "clientCategoryReorderRoom"
+	EventClientCategoryActivity         = "clientCategoryActivity"
+	EventServerRoomOrganization         = "serverRoomOrganization"
 	EventServerMessage                  = "serverMessage"
 	EventServerModuleEvent              = "serverModuleEvent"
 	EventServerPublicKeyReceived        = "serverPublicKeyReceived"
@@ -47,23 +59,23 @@ const (
 	EventServerJoinApproved             = "serverJoinApproved"
 	EventServerJoinDenied               = "serverJoinDenied"
 	// MLS-only request and delivery events; separate from the legacy chat protocol.
-	EventMLSPublishManifest             = "clientMlsPublishManifest"
-	EventMLSGetManifests                = "clientMlsGetManifests"
-	EventMLSAcquireLease                = "clientMlsAcquireLease"
-	EventMLSKeyPackageInventory         = "clientMlsKeyPackageInventory"
-	EventMLSUploadKeyPackages           = "clientMlsUploadKeyPackages"
-	EventMLSClaimKeyPackages            = "clientMlsClaimKeyPackages"
-	EventMLSCreateGroup                 = "clientMlsCreateGroup"
-	EventMLSCommit                      = "clientMlsCommit"
-	EventMLSSend                        = "clientMlsSend"
-	EventMLSDeliver                     = "serverMlsDeliver"
-	EventMLSFetch                       = "clientMlsFetch"
-	EventMLSFetchWelcomes               = "clientMlsFetchWelcomes"
-	EventMLSAck                         = "clientMlsAck"
-	EventMLSWelcome                     = "serverMlsWelcome"
-	EventInitialData                    = "initialData"
-	EventStatus                         = "status"
-	EventDisconnect                     = "disconnect"
+	EventMLSPublishManifest     = "clientMlsPublishManifest"
+	EventMLSGetManifests        = "clientMlsGetManifests"
+	EventMLSAcquireLease        = "clientMlsAcquireLease"
+	EventMLSKeyPackageInventory = "clientMlsKeyPackageInventory"
+	EventMLSUploadKeyPackages   = "clientMlsUploadKeyPackages"
+	EventMLSClaimKeyPackages    = "clientMlsClaimKeyPackages"
+	EventMLSCreateGroup         = "clientMlsCreateGroup"
+	EventMLSCommit              = "clientMlsCommit"
+	EventMLSSend                = "clientMlsSend"
+	EventMLSDeliver             = "serverMlsDeliver"
+	EventMLSFetch               = "clientMlsFetch"
+	EventMLSFetchWelcomes       = "clientMlsFetchWelcomes"
+	EventMLSAck                 = "clientMlsAck"
+	EventMLSWelcome             = "serverMlsWelcome"
+	EventInitialData            = "initialData"
+	EventStatus                 = "status"
+	EventDisconnect             = "disconnect"
 )
 
 const (
@@ -113,6 +125,7 @@ type JoinRequest struct {
 }
 
 type LoginRequest struct {
+	UsernameLength        int64  `json:"usernameLength"`
 	UsernamePolicyVersion int    `json:"usernamePolicyVersion,omitempty"`
 	Signature             string `json:"signature,omitempty"`
 	Timestamp             int64  `json:"timestamp,omitempty"`
@@ -178,6 +191,8 @@ type ServerCreationChallengeResponse struct {
 }
 
 type CreateServerRequest struct {
+	ServerNameLength      int64  `json:"serverNameLength"`
+	UsernameLength        int64  `json:"usernameLength"`
 	UsernamePolicyVersion int    `json:"usernamePolicyVersion,omitempty"`
 	Capability            string `json:"capability"`
 	PublicKey             string `json:"publicKey"`

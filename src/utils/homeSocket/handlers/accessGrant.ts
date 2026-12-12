@@ -14,7 +14,7 @@ import {
   scrubMessagesForLocalState,
   sortByTimestamp,
 } from '../messageState';
-import { buildCandidateRooms, normalizeIncomingRoomKey } from '../roomKeys';
+import { buildCandidateRooms, mergeRoomsIntoList, normalizeIncomingRoomKey } from '../roomKeys';
 import { type HomeSocketContext } from './context';
 
 type AccessGrant = {
@@ -130,7 +130,7 @@ const applyServerGrantedMessages = async (
       !prev.includes(originalRoom) &&
       (!isDmRoom(originalRoom) || isUserInDmRoom(originalRoom, username))
     ) {
-      return [...prev, originalRoom];
+      return mergeRoomsIntoList(prev, [originalRoom]);
     }
     return prev;
   });

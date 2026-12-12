@@ -75,6 +75,21 @@ describe('ServerTabsPanel', () => {
     vi.unstubAllGlobals();
   });
 
+  it('blocks overlong server names but does not apply the name limit to invite links', async () => {
+    const input = await openDialog();
+    fireEvent.change(input, { target: { value: '😀'.repeat(101) } });
+    expect(screen.getByRole('alert')).toHaveTextContent('Server name must be at most 100 characters');
+    expect(screen.getByRole('button', { name: 'Create server' })).toBeDisabled();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(createServerForCurrentUser).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: '😀'.repeat(100) } });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Create server' })).toBeEnabled();
+    fireEvent.change(input, { target: { value: `https://example.test/invite?code=${'a'.repeat(120)}` } });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Join server' })).toBeEnabled();
+  });
+
   it('has one input, an adaptive action and a close X instead of Cancel', async () => {
     const input = await openDialog();
     expect(

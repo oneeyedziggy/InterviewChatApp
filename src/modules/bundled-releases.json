@@ -20,6 +20,55 @@
       "id": "chat-game@1",
       "kind": "display",
       "displayName": "Tile World",
+      "artifactDigest": "088eb78b7f73d6b09351330f04d5aa7cb74139ed0b6099ec80a438672f37401d",
+      "artifactEncoding": "gzip",
+      "permissions": [
+        "message:read",
+        "room:events"
+      ],
+      "externalChat": "collapsible",
+      "eventKinds": [
+        {
+          "kind": "move",
+          "ephemeral": true
+        },
+        {
+          "kind": "presence",
+          "ephemeral": true
+        },
+        {
+          "kind": "tile:mutate",
+          "ephemeral": false
+        },
+        {
+          "kind": "snapshot",
+          "ephemeral": false
+        }
+      ]
+    },
+    "artifactBase64": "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"
+  },
+  {
+    "manifest": {
+      "specVersion": 1,
+      "id": "text@1",
+      "kind": "display",
+      "displayName": "Text",
+      "artifactDigest": "fc04e09fadf1c1a868316e6fff435a6425a68b70b9e6a8042b0ff4c03f340028",
+      "artifactEncoding": "gzip",
+      "permissions": [
+        "message:read"
+      ],
+      "externalChat": "visible"
+    },
+    "artifactBase64": "H4sIAAAAAAACCi3HQQqAIBAF0H2nEFcF4QGK2neMIb8VlMnMCIV49za93Qs5rnrc0XCLrjA0cyz6JgxWdwZ5218QoQ2LlwHuj7iLUivTLO7wXa140s1a2JAYj0D51Do2H+tmaVddAAAA"
+  },
+  {
+    "manifest": {
+      "specVersion": 1,
+      "id": "chat-game@1",
+      "kind": "display",
+      "displayName": "Tile World",
       "artifactDigest": "df3ac9dfc5637ac323d288a2ef148331eac8020591987ab9d0f31b8a64be03c8",
       "artifactEncoding": "gzip",
       "permissions": [

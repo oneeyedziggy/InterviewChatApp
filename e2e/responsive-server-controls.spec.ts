@@ -5,11 +5,13 @@ const password = 'E2e-Only-Password!724';
 
 async function register(page: import('@playwright/test').Page, url: string) {
   const username = `controls-${crypto.randomUUID()}`;
-  await page.goto(url);
+  const loginUrl = new URL(url);
+  const localRegistration = loginUrl.pathname === '/' && !loginUrl.search;
+  await page.goto(loginUrl.toString());
   await page.getByLabel('username:', { exact: true }).fill(username);
   await page.getByLabel('password:', { exact: true }).fill(password);
   await page.getByLabel('confirm password:', { exact: true }).fill(password);
-  const loginResponse = page.waitForResponse(
+  const loginResponse = localRegistration ? undefined : page.waitForResponse(
     (response) =>
       new URL(response.url()).pathname === '/api/login' &&
       response.request().method() === 'POST',
@@ -17,8 +19,10 @@ async function register(page: import('@playwright/test').Page, url: string) {
   await page
     .getByRole('button', { name: 'Login / Create User', exact: true })
     .click();
-  const response = await loginResponse;
-  expect(response.ok()).toBe(true);
+  if (loginResponse) {
+    const response = await loginResponse;
+    expect(response.ok()).toBe(true);
+  }
   await expect(
     page.getByRole('button', { name: 'Add a server' }),
   ).toBeVisible();
@@ -323,7 +327,7 @@ test('new tenant bootstraps general without a stale roomData Notice', async ({
   const failures: string[] = [];
   const sent: Array<{
     event: string;
-    payload?: { room?: string; roomId?: string };
+    payload?: { auth?: { payload?: string } };
   }> = [];
   page.on('websocket', (socket) => {
     socket.on('framesent', ({ payload }) => {
@@ -355,10 +359,14 @@ test('new tenant bootstraps general without a stale roomData Notice', async ({
   await page.locator('#userDraftMessageInput').press('Enter');
   await expect(
     page
+      .frameLocator('iframe[title="Text display plugin"]')
       .locator('.app-message-thread-card')
       .getByText('Default general establishes the global room mapping'),
   ).toBeVisible();
-  expect(sent.some((frame) => frame.event === 'roomData')).toBe(true);
+  const defaultMessage = sent.find((frame) => frame.event === 'clientMessage');
+  const defaultRoomId = JSON.parse(defaultMessage?.payload?.auth?.payload ?? '{}').roomId;
+  expect(defaultRoomId).toBeTruthy();
+  const sentBeforeNewTenant = sent.length;
   failures.length = 0;
   await createServer(page);
   await page
@@ -367,9 +375,15 @@ test('new tenant bootstraps general without a stale roomData Notice', async ({
   await page.locator('#userDraftMessageInput').press('Enter');
   await expect(
     page
+      .frameLocator('iframe[title="Text display plugin"]')
       .locator('.app-message-thread-card')
       .getByText('New tenant general is usable'),
   ).toBeVisible();
+  const newTenantMessage = sent.slice(sentBeforeNewTenant)
+    .find((frame) => frame.event === 'clientMessage');
+  const newRoomId = JSON.parse(newTenantMessage?.payload?.auth?.payload ?? '{}').roomId;
+  expect(newRoomId).toBeTruthy();
+  expect(newRoomId).not.toBe(defaultRoomId);
   await expect(
     page.getByRole('dialog', { name: 'Notice', exact: true }),
   ).toHaveCount(0);
@@ -494,7 +508,7 @@ test('desktop server rail has no outer frame, background or trailing spacing', a
 
   const rail = page.locator('.app-server-tabs-panel');
   await expect(rail).toBeVisible();
-  await expect(rail).toHaveCSS('border-top-style', 'none');
+  await expect(rail).toHaveCSS('border-top-width', '0px');
   await expect(rail).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await expect(rail).toHaveCSS('padding-top', '0px');
   await expect(rail).toHaveCSS('margin-right', '0px');

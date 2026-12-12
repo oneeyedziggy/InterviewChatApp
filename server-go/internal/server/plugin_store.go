@@ -22,20 +22,20 @@ var pluginIDPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,47}@[1-9][0-9]{0,
 var pluginDigestPattern = regexp.MustCompile(`^[a-f0-9]{64}$`)
 
 type PluginManifest struct {
-	SpecVersion      int      `json:"specVersion"`
-	ID               string   `json:"id"`
-	Kind             string   `json:"kind"`
-	DisplayName      string   `json:"displayName"`
-	ArtifactDigest   string   `json:"artifactDigest"`
-	ArtifactEncoding string   `json:"artifactEncoding"`
-	Permissions      []string `json:"permissions"`
-	ExternalChat     string   `json:"externalChat,omitempty"`
+	SpecVersion      int               `json:"specVersion"`
+	ID               string            `json:"id"`
+	Kind             string            `json:"kind"`
+	DisplayName      string            `json:"displayName"`
+	ArtifactDigest   string            `json:"artifactDigest"`
+	ArtifactEncoding string            `json:"artifactEncoding"`
+	Permissions      []string          `json:"permissions"`
+	ExternalChat     string            `json:"externalChat,omitempty"`
 	EventKinds       []PluginEventKind `json:"eventKinds,omitempty"`
 }
 
 type PluginEventKind struct {
-	Kind string `json:"kind"`
-	Ephemeral bool `json:"ephemeral"`
+	Kind      string `json:"kind"`
+	Ephemeral bool   `json:"ephemeral"`
 }
 
 type PluginPublication struct {
@@ -74,18 +74,27 @@ type RoomDisplay struct {
 }
 
 func (store *SQLiteStore) SaveRoomDisplay(display RoomDisplay) error {
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	return saveRoomDisplay(store.db, display)
+}
+
+type roomDisplayDatabase interface {
+	Exec(string, ...interface{}) (sql.Result, error)
+	QueryRow(string, ...interface{}) *sql.Row
+}
+
+func saveRoomDisplay(db roomDisplayDatabase, display RoomDisplay) error {
 	if display.RoomID == "" || display.CreatedBy == "" || !pluginIDPattern.MatchString(display.ModuleID) ||
 		!pluginDigestPattern.MatchString(display.Digest) || len(display.ParamsCiphertext) > 256*1024 {
 		return errors.New("invalid room display")
 	}
-	store.mu.Lock()
-	defer store.mu.Unlock()
-	if _, err := store.db.Exec(pluginSchema); err != nil {
+	if _, err := db.Exec(pluginSchema); err != nil {
 		return err
 	}
 	if display.ModuleID != "text@1" && display.ModuleID != "chat-game@1" {
 		var raw string
-		if err := store.db.QueryRow("SELECT manifest FROM plugin_artifacts WHERE digest = ? AND status = 'approved'", display.Digest).Scan(&raw); err != nil {
+		if err := db.QueryRow("SELECT manifest FROM plugin_artifacts WHERE digest = ? AND status = 'approved'", display.Digest).Scan(&raw); err != nil {
 			return errors.New("room display is not approved")
 		}
 		manifest, err := validatePluginManifest(raw)
@@ -93,7 +102,7 @@ func (store *SQLiteStore) SaveRoomDisplay(display RoomDisplay) error {
 			return errors.New("room display identity mismatch")
 		}
 	}
-	_, err := store.db.Exec("INSERT INTO room_displays(room_id,module_id,digest,params_ciphertext,created_by) VALUES(?,?,?,?,?)",
+	_, err := db.Exec("INSERT INTO room_displays(room_id,module_id,digest,params_ciphertext,created_by) VALUES(?,?,?,?,?)",
 		display.RoomID, display.ModuleID, display.Digest, display.ParamsCiphertext, display.CreatedBy)
 	return err
 }
@@ -131,7 +140,9 @@ func validatePluginManifest(raw string) (PluginManifest, error) {
 		return manifest, errors.New("trailing plugin manifest data")
 	}
 	var fields map[string]json.RawMessage
-	if json.Unmarshal([]byte(raw), &fields) != nil { return manifest, errors.New("invalid plugin manifest") }
+	if json.Unmarshal([]byte(raw), &fields) != nil {
+		return manifest, errors.New("invalid plugin manifest")
+	}
 	if manifest.SpecVersion != 1 || !pluginIDPattern.MatchString(manifest.ID) ||
 		!pluginDigestPattern.MatchString(manifest.ArtifactDigest) || manifest.ArtifactEncoding != "gzip" ||
 		strings.TrimSpace(manifest.DisplayName) == "" || utf8.RuneCountInString(manifest.DisplayName) > 80 ||
@@ -155,15 +166,19 @@ func validatePluginManifest(raw string) (PluginManifest, error) {
 		return manifest, errors.New("invalid transform permissions")
 	}
 	if permissions["room:events"] {
-		if len(manifest.EventKinds) == 0 || len(manifest.EventKinds) > 32 { return manifest, errors.New("missing event kinds") }
+		if len(manifest.EventKinds) == 0 || len(manifest.EventKinds) > 32 {
+			return manifest, errors.New("missing event kinds")
+		}
 		seen := map[string]bool{}
 		for _, event := range manifest.EventKinds {
-			if !moduleEventKindPattern.MatchString(event.Kind) || strings.HasPrefix(event.Kind,"host:") || seen[event.Kind] {
+			if !moduleEventKindPattern.MatchString(event.Kind) || strings.HasPrefix(event.Kind, "host:") || seen[event.Kind] {
 				return manifest, errors.New("invalid event kinds")
 			}
 			seen[event.Kind] = true
 		}
-	} else if fields["eventKinds"] != nil { return manifest, errors.New("event kinds require room event permission") }
+	} else if fields["eventKinds"] != nil {
+		return manifest, errors.New("event kinds require room event permission")
+	}
 	return manifest, nil
 }
 

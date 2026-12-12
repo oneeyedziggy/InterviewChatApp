@@ -5,8 +5,10 @@ import {
   availabilitySigningText,
   usernameHash,
   validateUsername,
+  normalizeUsername,
   type UsernameContext,
 } from '../utils/usernameIdentity';
+import { countUnicodeCodePoints } from '../utils/unicode';
 
 export type UsernameAvailabilityState =
   | 'invalid'
@@ -86,6 +88,7 @@ export const useUsernameAvailability = ({
                 hash,
                 timestamp,
                 nonce,
+                countUnicodeCodePoints(normalizeUsername(username)),
               ),
               privateKey,
             ),
@@ -101,6 +104,7 @@ export const useUsernameAvailability = ({
             cache: 'no-store',
             body: JSON.stringify({
               usernameHash: hash,
+              usernameLength: countUnicodeCodePoints(normalizeUsername(username)),
               usernamePolicyVersion: 1,
               ...(inviteCode ? { inviteCode } : {}),
               ...proof,

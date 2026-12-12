@@ -1,11 +1,11 @@
 # Go Server for Interview Chat App
 
-This is an alternative server implementation in Go that serves the built Next.js client and provides Socket.IO-compatible WebSocket functionality.
+The Go server serves the built Rsbuild client and provides the app's WebSocket API.
 
 ## Prerequisites
 
 - Go 1.21 or later
-- The Next.js client must be built first (see main README)
+- The client must be built first (see main README)
 
 ## Installation
 
@@ -32,6 +32,47 @@ When diagnostics are enabled, the listener exposes:
 - `/debug/pprof/` for CPU, heap, goroutine, mutex, and block profiles
 
 `DIAGNOSTICS_ADDR` must use `127.0.0.1`, `localhost`, or `[::1]`; diagnostics are never added to the public application listener.
+
+WebSocket namespace and room broadcasts are delivered only to sockets that
+have sent a valid signed request and whose bound session remains valid.
+Connection status and authentication error responses remain available before
+authentication. Room and direct-message visibility rules still apply.
+
+### Room organization
+
+SQLite initializes a stable default category and migrates existing regular rooms
+into it in their previous order; direct messages and message history are unchanged.
+Reopening the database preserves the organization. Full-state saves reject
+snapshots that omit categorized rooms unless a specific removal is authorized.
+
+Any authenticated member may create, rename, delete, or reorder a category, and
+move or reorder regular rooms. Category mutations use signed
+`clientCategoryCreate`, `clientCategoryMoveRoom`, `clientCategoryRefresh`,
+`clientCategoryRename`, `clientCategoryDelete`, `clientCategoryReorder`, and
+`clientCategoryReorderRoom` requests with the current organization revision.
+The latter can also atomically move a regular room into another category at the
+requested position.
+Deleting a category requires a distinct destination and transactionally moves
+its rooms in shared order, updating the default when necessary. Room
+creation may include both `categoryId` and `categoryRevision`; older clients
+that omit both use the default category. Stale revisions and invalid IDs are
+rejected. Room creation, its category assignment, and any selected plugin
+display binding are committed together. IDs are assigned by the server, and committed organization snapshots
+are included in initial data and broadcast in signed `serverRoomOrganization`
+events. Clients verify server signatures in strict mode by default.
+
+Custom labels use the existing encrypted `msg-v2` directory envelope, not
+plaintext; clients refresh envelopes for newly known recipient keys without
+removing existing recipients. Category
+IDs, room assignments, order, and revisions remain visible to the server.
+The initial default category has no custom label and is displayed as **Rooms**;
+it can be renamed, or replaced when it is deleted.
+
+The signed `clientCategoryActivity` request returns paged message candidates
+only for an accessible room and the requesting user's visibility and join-time
+rules. Deleted messages are excluded; clients apply their local block list and
+decryptability checks before selecting an activity timestamp. Activity responses
+are sent only to the requesting socket, not broadcast.
 
 Run the SQLite history-scaling benchmark with:
 
@@ -76,7 +117,37 @@ The script will:
 
 - Find processes on the specified port
 - Kill only Go server processes (ignores browsers and other applications)
+- Serve the project `out/` by default, warning if its `index.html` is missing
+- Detect the client asset prefix (`/` or `/chatApp`) unless a non-empty `APP_BASE_PATH` is set
 - Restart the server
+
+Run `npm run build` from the project root first if the client has not been built.
+Set `OUT_DIR` to serve a different build, and open the URL matching its prefix.
+
+Run `./start.sh --help` for startup options. To delete server state and start
+again, first stop any server using the selected port or databases, then run:
+
+```bash
+./start.sh --fresh
+```
+
+`-f` is the short form. This permanently deletes the default SQLite database,
+the registry, and every database named in that registry, including databases
+outside `SERVER_DATA_DIR`, plus their SQLite sidecars. It lists the affected
+files and does not prompt. Unsafe paths or files in use cause the reset to fail;
+symbolic links in the configured data-directory path are resolved and the
+resolved directory is reported, but symlinked target files and symlinked parent
+directories beneath that root or in external database paths are rejected.
+`lsof` or `fuser` is required. These checks cover processes visible to the
+current OS/process namespace; stop other users and host-OS processes that might
+access the same files too. Signing keys are retained by default.
+`./start_fresh.sh` is a compatibility wrapper for `--fresh`.
+
+To also regenerate server signing identities, use
+`./start.sh --fresh --reset-identity` (or `./start.sh -f -k`). Existing clients may need to
+re-trust the server. Neither reset clears browser-side account or trust data.
+The default data directory is `server-go/internal/server`; `SERVER_DATA_DIR`
+overrides it. Existing registry entries can point elsewhere.
 
 ### One-Liner Command
 

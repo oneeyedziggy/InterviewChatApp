@@ -15,12 +15,14 @@ import { assertPluginMessageReferences, type PluginView } from './renderContract
 import { RestrictedPluginView } from './RestrictedPluginView';
 import { TrustedDisplayFrame } from './TrustedDisplayFrame';
 import { SandboxedTextDisplay } from './SandboxedTextDisplay';
-import { APP_BUNDLED_PLUGIN_RELEASES, bundledPluginArtifact, TEXT_PLUGIN_MANIFEST, verifyBundledPlugin } from './builtinText';
+import { ALL_BUNDLED_PLUGIN_RELEASES, APP_BUNDLED_PLUGIN_RELEASES, bundledPluginArtifact, TEXT_PLUGIN_MANIFEST, verifyBundledPlugin } from './builtinText';
 import { parsePluginUpdate, type PluginAction } from './pluginUpdate';
 import { createModuleTransport } from './moduleTransport';
 import type { ModuleEventScope, ReceivedModuleEvent } from './moduleEvents';
+import { readTileWorldPosition, writeTileWorldPosition, type TileWorldPosition } from './tileWorldPosition';
+import { isCompatibleTileWorldUpgrade } from './tileWorldCompatibility';
 
-type ActivePlugin = { manifest:PluginManifest; trust:PluginTrust; runtime:RestrictedPluginRuntime };
+type ActivePlugin = { manifest:PluginManifest; protocolManifest:PluginManifest; trust:PluginTrust; runtime:RestrictedPluginRuntime };
 type SurfaceProps = {
   contextKey:string;
   scope:PluginPreferenceScope;
@@ -37,12 +39,14 @@ const SurfaceInstance = ({ contextKey, scope, messages, canView, renderThread, c
   const [preferences, setPreferences] = useState<RoomPluginPreferences | null>(null);
   const [binding, setBinding] = useState<RoomDisplayBinding | null | undefined>(undefined);
   const [directory, setDirectory] = useState(false);
-  const [session, setSession] = useState<{ key:string; display:ActivePlugin | null; transforms:ActivePlugin[]; params:unknown } | null>(null);
+  const [session, setSession] = useState<{ key:string; display:ActivePlugin | null; transforms:ActivePlugin[]; manifests:PluginManifest[]; params:unknown; savedPosition:TileWorldPosition | null } | null>(null);
   const [rendered, setRendered] = useState<{ key:string; input:string; messages:readonly Message[]; view:PluginView | null } | null>(null);
   const [error, setError] = useState('');
   const active = useRef(true);
   const transport = useRef<ReturnType<typeof createModuleTransport> | null>(null);
   const pendingActions = useRef<{key:string;action:PluginAction}[]>([]);
+  const inFlightActions = useRef(0);
+  const repeatedInput = useRef<{key:string;extra:Record<string,unknown>} | null>(null);
   const guestInput = useRef<(extra:Record<string,unknown>) => void>(() => {});
   const eventScope = useRef<ModuleEventScope | null>(null);
   const submitActionsRef=useRef<(actions:readonly PluginAction[],key:string)=>void>(()=>{});
@@ -55,20 +59,35 @@ const SurfaceInstance = ({ contextKey, scope, messages, canView, renderThread, c
   const projected = projectDisplayMessages(messages, scope.roomId, scope.userId, canView);
   const inputKey = JSON.stringify(projected);
   eventScope.current = session?.key === instanceKey && session.display && binding ? {
-    account:scope,roomName,participantIds,blockedUsers,binding,manifest:session.display.manifest,
+    account:scope,roomName,participantIds,blockedUsers,binding,manifest:session.display.protocolManifest,
   } : null;
 
   submitActionsRef.current = (actions:readonly PluginAction[], key:string) => {
     if (!active.current || key !== instanceKey) return;
     for (const action of actions) {
       if (transport.current) {
-        void transport.current.send(action).catch(reason => {
-          if (active.current && key===currentInstanceKey.current) {
-            transport.current?.dispose();
+        const channel = transport.current;
+        inFlightActions.current++;
+        const savePosition = session?.display?.manifest.id === 'chat-game@1' &&
+          session.display.trust === 'first-party' && action.kind === 'move';
+        void channel.send(action).then(async () => {
+          if (savePosition) await writeTileWorldPosition(scope, action.payload);
+        }).catch(reason => {
+          if (active.current && key===currentInstanceKey.current && transport.current === channel) {
+            transport.current = null;
+            channel.dispose();
             session?.display?.runtime.dispose();
             setSession(null);
             setRendered(null);
             setError(reason instanceof Error ? reason.message : 'Plugin action failed');
+          }
+        }).finally(() => {
+          if (transport.current !== channel || key !== currentInstanceKey.current || !active.current) return;
+          inFlightActions.current--;
+          if (inFlightActions.current === 0 && repeatedInput.current?.key === key) {
+            const next = repeatedInput.current;
+            repeatedInput.current = null;
+            guestInput.current(next.extra);
           }
         });
       } else {
@@ -101,18 +120,35 @@ const SurfaceInstance = ({ contextKey, scope, messages, canView, renderThread, c
     void (async () => {
       let display: ActivePlugin | null = null;
       const transforms: ActivePlugin[] = [];
+      const manifests:PluginManifest[] = [];
       for (const grant of JSON.parse(grants) as RoomPluginPreferences['enabled']) {
-        const bundled=APP_BUNDLED_PLUGIN_RELEASES.find(manifest=>manifest.id===grant.id);
-        if(bundled&&bundled.artifactDigest!==grant.digest) throw new Error('Pinned app plugin release is not available');
-        const release = bundled ? await verifyBundledPlugin(bundled,bundledPluginArtifact(grant.id)) :
+        const bundled=ALL_BUNDLED_PLUGIN_RELEASES.find(manifest=>manifest.id===grant.id && manifest.artifactDigest===grant.digest);
+        if(!bundled&&ALL_BUNDLED_PLUGIN_RELEASES.some(manifest=>manifest.id===grant.id)) throw new Error('Pinned app plugin release is not available');
+        const release = bundled ? await verifyBundledPlugin(bundled,bundledPluginArtifact(grant.id,grant.digest)) :
           await loadApprovedPlugin(grant.id,grant.digest,controller.signal);
         if (controller.signal.aborted) return;
         if (release.manifest.permissions.some(permission => !grant.permissions.includes(permission))) {
           throw new Error('Plugin permissions changed; renewed consent required');
         }
-        const selected = binding?.moduleId === grant.id && binding.digest === grant.digest;
+        manifests.push(release.manifest);
+        const selected = binding?.moduleId === grant.id && (binding.digest === grant.digest ||
+          (grant.protocolDigest === binding.digest && isCompatibleTileWorldUpgrade(binding.digest,grant.digest)));
+        let protocolManifest = release.manifest;
+        if (grant.protocolDigest) {
+          if (!selected || !bundled || !binding || grant.protocolDigest !== binding.digest ||
+              !isCompatibleTileWorldUpgrade(binding.digest,grant.digest)) throw new Error('Invalid Tile World protocol upgrade');
+          const pinned = ALL_BUNDLED_PLUGIN_RELEASES.find(manifest =>
+            manifest.id === grant.id && manifest.artifactDigest === binding.digest);
+          if (!pinned || pinned.kind !== release.manifest.kind ||
+              JSON.stringify(pinned.permissions) !== JSON.stringify(release.manifest.permissions) ||
+              JSON.stringify(pinned.eventKinds) !== JSON.stringify(release.manifest.eventKinds)) {
+            throw new Error('Incompatible Tile World protocol');
+          }
+          await verifyBundledPlugin(pinned,bundledPluginArtifact(pinned.id,pinned.artifactDigest));
+          protocolManifest = pinned;
+        }
         if (release.manifest.kind !== 'content-transform' && !selected) continue;
-        const plugin = { manifest:release.manifest, trust:release.trust,
+        const plugin = { manifest:release.manifest, protocolManifest, trust:release.trust,
           runtime:await RestrictedPluginRuntime.create(release.source) };
         created.push(plugin);
         if (controller.signal.aborted) { plugin.runtime.dispose(); return; }
@@ -127,13 +163,15 @@ const SurfaceInstance = ({ contextKey, scope, messages, canView, renderThread, c
         if (decoded.length > 65536) throw new Error('Room parameters exceed limit');
         params = JSON.parse(decoded);
       }
-      if (!controller.signal.aborted) setSession({ key:instanceKey, display, transforms, params });
+      const savedPosition = display?.manifest.id === 'chat-game@1' && display.trust === 'first-party'
+        ? await readTileWorldPosition(JSON.parse(scopeValue)) : null;
+      if (!controller.signal.aborted) setSession({ key:instanceKey, display, transforms, manifests, params, savedPosition });
     })().catch(reason => {
       created.forEach(plugin => plugin.runtime.dispose());
       if (!controller.signal.aborted) { setSession(null); setError(reason instanceof Error ? reason.message : 'Plugin load failed'); }
     });
     return () => { controller.abort(); created.forEach(plugin => plugin.runtime.dispose()); };
-  }, [binding, grants, instanceKey, scope.serverId, scope.userId, preferencesReady]);
+  }, [binding, grants, instanceKey, scope.serverId, scope.userId, scopeValue, preferencesReady]);
 
   useEffect(() => {
     if (!session || session.key !== instanceKey) return;
@@ -145,8 +183,10 @@ const SurfaceInstance = ({ contextKey, scope, messages, canView, renderThread, c
         const canRead = session.display.manifest.permissions.includes('message:read');
         const update = parsePluginUpdate(session.display.runtime.receive({
           messages:canRead ? transformed : [], params:session.params, self:{ userId:scope.userId },
-          moduleDigest:session.display.manifest.artifactDigest,
-        }),session.display.manifest);
+          moduleDigest:session.display.protocolManifest.artifactDigest,
+          ...(session.display.manifest.id === 'chat-game@1' && session.display.trust === 'first-party'
+            ? {savedPosition:session.savedPosition} : {}),
+        }),session.display.protocolManifest);
         view = update.view;
         assertPluginMessageReferences(view,new Set(canRead ? transformed.map(message => message.id) : []));
         submitActionsRef.current(update.actions,session.key);
@@ -163,14 +203,25 @@ const SurfaceInstance = ({ contextKey, scope, messages, canView, renderThread, c
 
   guestInput.current = extra => {
     if (!active.current || !session?.display || session.key !== instanceKey) return;
+    if (extra.input && typeof extra.input === 'object' && 'type' in extra.input && extra.input.type === 'key') {
+      const movement = session.display.manifest.id === 'chat-game@1' && 'key' in extra.input &&
+        typeof extra.input.key === 'string' &&
+        ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'w', 'a', 's', 'd'].includes(extra.input.key);
+      if (inFlightActions.current > 0 && (movement || ('repeat' in extra.input && extra.input.repeat === true))) {
+        // Coalesce keyboard input before simulation; never discard an already-generated move.
+        repeatedInput.current = {key:instanceKey, extra};
+        return;
+      }
+      repeatedInput.current = null;
+    }
     try {
       const sourceMessages = rendered?.key === instanceKey ? rendered.messages : messages;
       const visibleMessages = projectDisplayMessages(sourceMessages,scope.roomId,scope.userId,canView);
       const canRead = session.display.manifest.permissions.includes('message:read');
       const update = parsePluginUpdate(session.display.runtime.receive({
         messages:canRead ? visibleMessages : [], params:session.params, self:{userId:scope.userId}, ...extra,
-        moduleDigest:session.display.manifest.artifactDigest,
-      }),session.display.manifest);
+        moduleDigest:session.display.protocolManifest.artifactDigest,
+      }),session.display.protocolManifest);
       assertPluginMessageReferences(update.view,new Set(canRead ? visibleMessages.map(message => message.id) : []));
       setRendered({key:instanceKey,input:inputKey,messages:sourceMessages,view:update.view});
       submitActionsRef.current(update.actions,session.key);
@@ -197,6 +248,7 @@ const SurfaceInstance = ({ contextKey, scope, messages, canView, renderThread, c
         onEvents:(events:readonly ReceivedModuleEvent[], replay:boolean) => guestInput.current({events,replay}),
         onError:reason => {
           if (controller.signal.aborted || !active.current) return;
+          if (transport.current === channel) transport.current = null;
           session.display?.runtime.dispose();
           setSession(null);
           setError(reason.message);
@@ -204,9 +256,7 @@ const SurfaceInstance = ({ contextKey, scope, messages, canView, renderThread, c
       });
       transport.current = channel;
       const queued = pendingActions.current.splice(0).filter(item => item.key === session.key);
-      for (const item of queued) void channel.send(item.action).catch(reason => {
-        if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : 'Plugin action failed');
-      });
+      submitActionsRef.current(queued.map(item => item.action), session.key);
     }
     return () => {
       window.clearInterval(timer);
@@ -214,13 +264,15 @@ const SurfaceInstance = ({ contextKey, scope, messages, canView, renderThread, c
       channel?.dispose();
       if (transport.current === channel) transport.current = null;
       pendingActions.current = [];
+      inFlightActions.current = 0;
+      repeatedInput.current = null;
     };
   }, [session,instanceKey]);
 
   useEffect(() => {
     if (!session || (!session.display && session.transforms.length === 0)) return;
     const uploaded=[...(session.display?[session.display]:[]),...session.transforms].filter(plugin=>
-      !APP_BUNDLED_PLUGIN_RELEASES.some(known=>known.id===plugin.manifest.id&&known.artifactDigest===plugin.manifest.artifactDigest));
+      !ALL_BUNDLED_PLUGIN_RELEASES.some(known=>known.id===plugin.manifest.id&&known.artifactDigest===plugin.manifest.artifactDigest));
     if(!uploaded.length) return;
     const controller = new AbortController();
     const check = () => {
@@ -254,28 +306,63 @@ const SurfaceInstance = ({ contextKey, scope, messages, canView, renderThread, c
     if (active.current) { setError(''); setPreferences(next); }
   };
   const current = session?.key === instanceKey ? session : null;
+  const [textBadgeContainer, setTextBadgeContainer] = useState<HTMLSpanElement | null>(null);
   const output = rendered?.key === instanceKey && rendered.input === inputKey ? rendered : null;
   const display = current?.display;
+  const gameUpdate = binding?.moduleId === 'chat-game@1' && display?.manifest.artifactDigest === binding.digest &&
+    APP_BUNDLED_PLUGIN_RELEASES.find(manifest => manifest.id === binding.moduleId &&
+      isCompatibleTileWorldUpgrade(binding.digest,manifest.artifactDigest));
   const mode = display?.manifest.externalChat || 'visible';
+  const pinnedTextDisplay = binding?.moduleId === 'text@1' && binding.digest !== TEXT_PLUGIN_MANIFEST.artifactDigest && !!display;
   const displayMessages = output?.messages || messages;
   const fallbackReadOnly = Boolean(binding === undefined || error || (binding && binding.moduleId !== 'text@1' && !display) ||
-    (binding?.moduleId === 'text@1' && binding.digest !== TEXT_PLUGIN_MANIFEST.artifactDigest));
+    (binding?.moduleId === 'text@1' && binding.digest !== TEXT_PLUGIN_MANIFEST.artifactDigest && !display));
   const chat = <SandboxedTextDisplay contextKey={`${instanceKey}:text`} roomId={scope.roomId}
-    viewerId={scope.userId} messages={displayMessages} canView={canView} renderThread={renderThread} />;
+    viewerId={scope.userId} messages={displayMessages} canView={canView} renderThread={renderThread}
+    badgeContainer={textBadgeContainer} />;
   const chatComposer = fallbackReadOnly ? null : composer;
-  const toolbar = <div style={{ display:'flex', alignItems:'center', gap:8, padding:'4px 8px', flexWrap:'wrap' }}>
+  const pendingDisplay = binding && (binding.moduleId !== 'text@1' || binding.digest !== TEXT_PLUGIN_MANIFEST.artifactDigest) && !display &&
+    !preferences?.enabled.some(grant => grant.id === binding.moduleId &&
+      (grant.digest === binding.digest || (grant.protocolDigest === binding.digest &&
+        isCompatibleTileWorldUpgrade(binding.digest,grant.digest))))
+    ? ALL_BUNDLED_PLUGIN_RELEASES.find(manifest => manifest.id === binding.moduleId && manifest.artifactDigest === binding.digest)?.displayName || binding.moduleId
+    : null;
+  const enabledPlugins = (preferences?.enabled || []).map(grant => ({
+    grant,
+    plugin: [...(display ? [display] : []), ...(current?.transforms || [])].find(value =>
+      value.manifest.id === grant.id && value.manifest.artifactDigest === grant.digest),
+    manifest: current?.manifests.find(manifest => manifest.id === grant.id && manifest.artifactDigest === grant.digest),
+  })).sort((a, b) => {
+    const isDisplay = (entry: typeof a) => entry.manifest?.kind === 'display' ||
+      (binding?.moduleId === entry.grant.id && binding.digest === entry.grant.digest) ||
+      APP_BUNDLED_PLUGIN_RELEASES.some(manifest => manifest.id === entry.grant.id && manifest.kind === 'display');
+    return Number(isDisplay(b)) - Number(isDisplay(a));
+  });
+  const toolbar = <div className="app-room-plugin-toolbar">
     <button type="button" title="Room plugins" aria-label="Room plugins" onClick={() => setDirectory(true)}
-      style={{ display:'inline-flex', alignItems:'center', gap:4 }}><Package size={16} aria-hidden="true" /> Plugins</button>
-    <div role="list" aria-label="Additional enabled plugins" style={{ display:'flex', gap:8 }}>
-      {(preferences?.enabled || []).map(grant=>{
-        const plugin=[...(display?[display]:[]),...(current?.transforms||[])].find(value=>value.manifest.id===grant.id&&value.manifest.artifactDigest===grant.digest);
-        const name=plugin?.manifest.displayName||grant.id;
+      style={{ display:'inline-flex', alignItems:'center', gap:4 }}><Package size={16} aria-hidden="true" /> Plugins:</button>
+    <div role="list" aria-label="Enabled room plugins">
+      {pendingDisplay && <>
+        <span role="listitem">
+          <button type="button" onClick={() => setDirectory(true)} title={`Review and enable ${pendingDisplay}`}>
+            {pendingDisplay} (consent required)
+          </button>
+        </span>
+        {(mode !== 'hidden' || enabledPlugins.length > 0) && <span aria-hidden="true">,</span>}
+      </>}
+      {mode !== 'hidden' && <>
+        <span ref={setTextBadgeContainer} />
+        {enabledPlugins.length > 0 && <span aria-hidden="true">,</span>}
+      </>}
+      {enabledPlugins.map(({ grant, plugin, manifest }, index)=>{
+        const name=manifest?.displayName||grant.id;
         return <span role="listitem" key={grant.id} title={`${grant.id} · ${plugin?.trust||'not running'} · ${grant.digest}`}
           style={{display:'inline-flex',gap:4,alignItems:'center'}}>
           {plugin?.trust==='first-party'?<BadgeCheck size={14} aria-label="First-party, verified by app" />:
             plugin?.trust==='trusted'?<ShieldCheck size={14} aria-label="Trusted, verified by app" />:
               <CircleHelp size={14} aria-label={plugin?'Not app-endorsed':'Not running or not verified'} />}
           {name}
+          {index < enabledPlugins.length - 1 && <span aria-hidden="true">,</span>}
           <button type="button" title={`Disable ${name}`} aria-label={`Disable ${name}`} onClick={()=>{
             if(preferences) void changePreferences({...preferences,enabled:preferences.enabled.filter(value=>value.id!==grant.id)})
               .catch(()=>setError('Plugin grant could not be removed.'));
@@ -292,14 +379,24 @@ const SurfaceInstance = ({ contextKey, scope, messages, canView, renderThread, c
       });
     }} onCommand={command=>guestInput.current({input:{type:'command',command}})}
       renderThread={ids => renderThread(selectDisplayMessages(ids,displayMessages,projected))} />
+    {display.manifest.id === 'chat-game@1' && <p className="app-game-controls">
+      Move: arrow keys or WASD · Pick up: G · Place: P · Select item: I
+    </p>}
   </TrustedDisplayFrame>;
   return <>
     <div className="app-message-thread-area">
       {toolbar}
       {error && <div role="alert">{error}</div>}
-      {binding && binding.moduleId !== 'text@1' && !display && !error && <p role="status">Room display requires your consent in Plugins.</p>}
+      {pendingDisplay && !error && <p role="status">
+        {pendingDisplay} requires your consent.{' '}
+        <button type="button" className="app-secondary-button" onClick={() => setDirectory(true)}>Review room display</button>
+      </p>}
+      {gameUpdate && !error && <p role="status">
+        A Tile World update is available.{' '}
+        <button type="button" className="app-secondary-button" onClick={() => setDirectory(true)}>Review Tile World update</button>
+      </p>}
       {custom}
-      {mode === 'visible' && chat}
+      {mode === 'visible' && !pinnedTextDisplay && chat}
       {mode === 'collapsible' && preferences && <details open={preferences.accordionExpanded} onToggle={event => {
         const expanded = event.currentTarget.open;
         if (expanded !== preferences.accordionExpanded) void changePreferences({ ...preferences, accordionExpanded:expanded }).catch(() => setError('Chat layout preference could not be saved.'));
@@ -309,7 +406,7 @@ const SurfaceInstance = ({ contextKey, scope, messages, canView, renderThread, c
       </details>}
     </div>
     {mode === 'visible' && chatComposer}
-    {preferences && <PluginDirectory open={directory} onClose={() => setDirectory(false)} preferences={preferences} onChange={changePreferences} />}
+    {preferences && <PluginDirectory open={directory} onClose={() => setDirectory(false)} preferences={preferences} onChange={changePreferences} binding={binding} />}
   </>;
 };
 

@@ -184,6 +184,14 @@ func NewHTTPHandler(sm *ServerManager) http.Handler {
 			http.Error(w, "invalid creation request", http.StatusBadRequest)
 			return
 		}
+		if !validNameLength(request.UsernameLength) {
+			writeUsernameError(w,400,"invalid_name_length","Username must be between 1 and 100 characters")
+			return
+		}
+		if request.ServerNameLength < 0 || request.ServerNameLength > maxNameLength {
+			writeUsernameError(w,400,"invalid_name_length","Server name must be at most 100 characters")
+			return
+		}
 		if !validUsernameClaim(request.UsernameHash,request.UsernameCiphertext,request.UsernamePolicyVersion,true) {
 			writeUsernameError(w,400,"invalid_username_claim","Invalid username claim")
 			return
@@ -199,7 +207,7 @@ func NewHTTPHandler(sm *ServerManager) http.Handler {
 			return
 		}
 		signature, err := crypto.NewPGPSignatureFromArmored(request.Signature)
-		signingPayload, _ := json.Marshal([]any{"server-create:v2", request.Capability, request.UserID, request.UsernameHash, request.UsernameCiphertext, request.UsernamePolicyVersion})
+		signingPayload, _ := json.Marshal([]any{"server-create:v3", request.Capability, request.UserID, request.UsernameHash, request.UsernameCiphertext, request.UsernamePolicyVersion, request.UsernameLength, request.ServerNameLength})
 		if err != nil || verifyRing.VerifyDetached(crypto.NewPlainMessage(signingPayload), signature, time.Now().Unix()) != nil {
 			http.Error(w, "invalid creation proof", http.StatusUnauthorized)
 			return

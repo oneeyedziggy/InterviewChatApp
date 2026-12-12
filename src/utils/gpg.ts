@@ -1479,6 +1479,28 @@ const parseMessageEnvelope = (value: string): MessageEnvelopeV2 | null => {
   }
 };
 
+const unwrapMessageContentKey = async (
+  envelope: MessageEnvelopeV2,
+  privateKey: openpgp.PrivateKey,
+): Promise<ArrayBuffer> => {
+  for (const recipientKey of Object.values(envelope.keyEnvelopes)) {
+    let data: string | Uint8Array;
+    try {
+      const message = await openpgp.readMessage({ armoredMessage: recipientKey });
+      ({ data } = await openpgp.decrypt({ message, decryptionKeys: privateKey }));
+    } catch {
+      // Other recipients' envelopes cannot be decrypted with this private key.
+      continue;
+    }
+    const contentKey = toOwnedBytes(typeof data === 'string' ? base64ToBytes(data) : data);
+    if (contentKey.byteLength !== 32) {
+      throw new Error('Message key envelope contained an invalid key length');
+    }
+    return contentKey;
+  }
+  throw new Error('Message is not encrypted for this user');
+};
+
 /** Encrypt the body once and wrap its random content key for each recipient. */
 export const encryptForAllUsers = async (
   plaintext: string,
@@ -1539,6 +1561,54 @@ export const encryptForAllUsers = async (
   return JSON.stringify(envelope);
 };
 
+/** Preserve existing recipients while adding keys to an encrypted directory entry. */
+export const updateEncryptedDirectoryEntry = async (
+  encrypted: string,
+  privateKeyArmored: string,
+  userPubKeys: Record<string, string>,
+  replacement?: string,
+): Promise<string> => {
+  const envelope = parseMessageEnvelope(encrypted);
+  if (!envelope) throw new Error('Invalid encrypted directory entry');
+  const privateKey = await openpgp.readPrivateKey({ armoredKey: privateKeyArmored });
+  const contentKey = await unwrapMessageContentKey(envelope, privateKey);
+  const aesKey = await crypto.subtle.importKey('raw', contentKey, 'AES-GCM', false, ['decrypt', 'encrypt']);
+  await crypto.subtle.decrypt(
+    { name: 'AES-GCM', iv: toOwnedBytes(base64ToBytes(envelope.iv)) },
+    aesKey,
+    toOwnedBytes(base64ToBytes(envelope.ciphertext)),
+  );
+
+  const existingKeyIDs = new Set<string>();
+  for (const wrapped of Object.values(envelope.keyEnvelopes)) {
+    const message = await openpgp.readMessage({ armoredMessage: wrapped });
+    for (const id of message.getEncryptionKeyIDs()) existingKeyIDs.add(id.toHex());
+  }
+  const keyEnvelopes = { ...envelope.keyEnvelopes };
+  let nextIndex = 0;
+  let changed = false;
+  for (const armoredKey of new Set(Object.values(userPubKeys))) {
+    const publicKey = await openpgp.readKey({ armoredKey });
+    const id = (await publicKey.getEncryptionKey()).getKeyID().toHex();
+    if (existingKeyIDs.has(id)) continue;
+    const message = await openpgp.createMessage({ text: bytesToBase64(new Uint8Array(contentKey)) });
+    while (Object.hasOwn(keyEnvelopes, String(nextIndex))) nextIndex += 1;
+    keyEnvelopes[String(nextIndex)] = await openpgp.encrypt({ message, encryptionKeys: publicKey });
+    existingKeyIDs.add(id);
+    changed = true;
+  }
+  if (replacement !== undefined) {
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ciphertext = await crypto.subtle.encrypt(
+      { name: 'AES-GCM', iv }, aesKey, new TextEncoder().encode(replacement),
+    );
+    envelope.iv = bytesToBase64(iv);
+    envelope.ciphertext = bytesToBase64(new Uint8Array(ciphertext));
+    changed = true;
+  }
+  return changed ? JSON.stringify({ ...envelope, keyEnvelopes }) : encrypted;
+};
+
 /**
  * Decrypt a message with the user's private key
  */
@@ -1556,38 +1626,7 @@ export const decryptMessageForUser = async (
     });
 
     if (envelope) {
-      let rawContentKey: Uint8Array | string | undefined;
-      for (const recipientKey of Object.values(envelope.keyEnvelopes)) {
-        try {
-          const keyMessage = await openpgp.readMessage({
-            armoredMessage: recipientKey,
-          });
-          const result = await openpgp.decrypt({
-            message: keyMessage,
-            decryptionKeys: privateKey,
-          });
-          rawContentKey = result.data;
-          break;
-        } catch {
-          // Try the next recipient envelope; only the intended recipient can unwrap one.
-        }
-      }
-      if (!rawContentKey)
-        throw new Error('Message is not encrypted for this user');
-      const contentKey = toOwnedBytes(
-        typeof rawContentKey === 'string'
-          ? base64ToBytes(rawContentKey)
-          : ArrayBuffer.isView(rawContentKey)
-            ? new Uint8Array(
-                rawContentKey.buffer,
-                rawContentKey.byteOffset,
-                rawContentKey.byteLength,
-              )
-            : new Uint8Array(rawContentKey as unknown as ArrayBuffer),
-      );
-      if (contentKey.byteLength !== 32) {
-        throw new Error('Message key envelope contained an invalid key length');
-      }
+      const contentKey = await unwrapMessageContentKey(envelope, privateKey);
       const aesKey = await crypto.subtle.importKey(
         'raw',
         contentKey,

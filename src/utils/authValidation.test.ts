@@ -18,6 +18,9 @@ describe('authValidation', () => {
   it('counts astral Unicode characters as one username character', () => {
     expect(getUsernameError('😀😀😀😀😀😀😀😀')).toBe('');
     expect(getUsernameError('😀😀😀😀😀😀😀')).toContain('at least');
+    expect(getUsernameError('😀'.repeat(100))).toBe('');
+    expect(getUsernameError('😀'.repeat(101))).toContain('100 characters');
+    expect(getUsernameError('\uFB03'.repeat(34))).toContain('100 characters');
   });
 
   it('reports password requirement status with UTF-8 support', () => {

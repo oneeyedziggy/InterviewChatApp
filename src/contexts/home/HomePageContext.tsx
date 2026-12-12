@@ -29,16 +29,27 @@ export function HomePageProvider({ children }: { children: ReactNode }) {
 
   const roomsValue: HomeRoomsContextValue = {
     username: state.username,
+    canManageRooms: actions.canManageRooms,
+    renameRoom: actions.renameRoom,
+    deleteRoom: actions.deleteRoom,
+    socket: state.socket,
+    blockedUsers: state.blockedUsers,
     roomList: state.roomList,
     leftRooms: state.leftRooms,
     roomNotifications: state.roomNotifications,
     currentRoom: state.currentRoom,
     newRoomName: state.newRoomName,
+    roomOrganization: state.roomOrganization,
+    createCategory: actions.createCategory,
+    moveRoomCategory: actions.moveRoomCategory,
+    renameCategory: actions.renameCategory,
+    deleteCategory: actions.deleteCategory,
+    reorderCategory: actions.reorderCategory,
+    reorderCategoryRoom: actions.reorderCategoryRoom,
     setCurrentRoom: state.setCurrentRoom,
     setNewRoomName: state.setNewRoomName,
     hideRoom: actions.hideRoom,
     showRoom: actions.showRoom,
-    onNewRoomKeyDownHandler: actions.onNewRoomKeyDownHandler,
     makeNewRoom: actions.makeNewRoom,
   };
 

@@ -1,6 +1,9 @@
 import connectWebSocket from '../websocketClient';
 import { websocketPath } from '@/utils/appPaths';
-import { createHomeSocketContext, type InitSocketArgs } from './handlers/context';
+import {
+  createHomeSocketContext,
+  type InitSocketArgs,
+} from './handlers/context';
 import { registerAccessRequestHandlers } from './handlers/accessRequests';
 import { registerActionResultHandler } from './handlers/actionResult';
 import { registerConnectionHandlers } from './handlers/connection';
@@ -8,16 +11,18 @@ import { registerIdentityRefreshHandler } from './handlers/identityRefresh';
 import { registerInitialDataHandler } from './handlers/initialData';
 import { registerJoinRequestHandlers } from './handlers/joinRequests';
 import { registerNewRoomHandler } from './handlers/newRoom';
+import { registerRoomUpdatedHandler } from './handlers/roomUpdated';
 import { registerPresenceHandler } from './handlers/presence';
 import { registerPublicKeyHandler } from './handlers/publicKey';
 import { registerServerMessageHandler } from './handlers/serverMessage';
 import { registerVoteUpdateHandler } from './handlers/voteUpdate';
 import { registerModuleEventHandler } from './handlers/moduleEvents';
+import { registerRoomOrganizationHandler } from './categoryOrganization';
 
 export const initializeHomeSocket = async (
   args: InitSocketArgs,
 ): Promise<() => void> => {
-  let previousSocket = args.getSocket();
+  const previousSocket = args.getSocket();
   if (previousSocket?.connected) {
     previousSocket.disconnect();
     args.setSocket(undefined);
@@ -49,9 +54,11 @@ export const initializeHomeSocket = async (
   registerConnectionHandlers(ctx, on);
   registerActionResultHandler(ctx, on);
   registerInitialDataHandler(ctx, on);
+  registerRoomOrganizationHandler(ctx, on);
   registerServerMessageHandler(ctx, on);
   registerModuleEventHandler(ctx, on);
   registerNewRoomHandler(ctx, on);
+  registerRoomUpdatedHandler(ctx, on);
   registerIdentityRefreshHandler(ctx, on);
   registerPresenceHandler(ctx, on);
   registerJoinRequestHandlers(ctx, on);
@@ -63,6 +70,7 @@ export const initializeHomeSocket = async (
   return () => {
     if (disposed) return;
     disposed = true;
+    ctx.session.disposed = true;
     for (const event of registeredEvents) {
       socket.off(event);
     }

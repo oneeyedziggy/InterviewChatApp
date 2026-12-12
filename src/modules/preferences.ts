@@ -1,8 +1,9 @@
 import { decryptMessageForUser, encryptForAllUsers, loadKeysForServerAsync } from '../utils/gpg';
 import { isArtifactDigest, PLUGIN_PERMISSIONS, type PluginPermission } from './contract';
+import { isCompatibleTileWorldUpgrade } from './tileWorldCompatibility';
 
 export type PluginPreferenceScope = Readonly<{ serverId: string; userId: string; roomId: string }>;
-export type PluginGrant = Readonly<{ id: string; digest: string; permissions: readonly PluginPermission[] }>;
+export type PluginGrant = Readonly<{ id: string; digest: string; permissions: readonly PluginPermission[]; protocolDigest?: string }>;
 export type RoomPluginPreferences = Readonly<{ enabled: readonly PluginGrant[]; accordionExpanded: boolean }>;
 
 const emptyPreferences = (): RoomPluginPreferences => ({ enabled: [], accordionExpanded: true });
@@ -19,6 +20,9 @@ const validatePreferences = (value: unknown): RoomPluginPreferences => {
   for (const grant of record.enabled) {
     if (!grant || typeof grant.id !== 'string' || !/^[a-z0-9][a-z0-9-]{0,47}@[1-9][0-9]{0,2}$/.test(grant.id) ||
         grant.id.trim() !== grant.id || !isArtifactDigest(grant.digest) || ids.has(grant.id) ||
+        (Object.prototype.hasOwnProperty.call(grant, 'protocolDigest') &&
+          (grant.id !== 'chat-game@1' || typeof grant.protocolDigest !== 'string' ||
+            !isCompatibleTileWorldUpgrade(grant.protocolDigest, grant.digest))) ||
         !Array.isArray(grant.permissions) || grant.permissions.some((permission: unknown) =>
           typeof permission !== 'string' || !PLUGIN_PERMISSIONS.includes(permission as PluginPermission))) {
       throw new Error('Invalid plugin grant');

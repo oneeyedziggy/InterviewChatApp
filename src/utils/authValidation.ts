@@ -1,11 +1,14 @@
 import { VALIDATION } from '../constants';
 import { countUnicodeCodePoints } from './unicode';
+import { nameLengthError } from './nameValidation';
 
 export const getUsernameError = (username: string): string => {
   const usernameLength = countUnicodeCodePoints(username);
   if (!usernameLength) {
     return '';
   }
+  const lengthError = nameLengthError(username.normalize('NFKC'), 'Username');
+  if (lengthError) return lengthError;
   if (usernameLength < VALIDATION.MIN_USERNAME_LENGTH) {
     return `Username must be at least ${VALIDATION.MIN_USERNAME_LENGTH} characters`;
   }

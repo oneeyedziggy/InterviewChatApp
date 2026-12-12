@@ -34,6 +34,7 @@ type ChatServer struct {
 	rooms                  []string
 	users                  map[string]string
 	userSocketsByID        map[string]string
+	deliverySockets        map[string]socketDeliveryIdentity
 	userPubKeys            map[string]string
 	userPubKeysUpdatedAt   map[string]int64
 	roomIDs                map[string]string
@@ -702,12 +703,12 @@ func (cs *ChatServer) sendJoinMessage(userID string) {
 	}
 
 	cs.mu.Lock()
-	defer cs.mu.Unlock()
 
 	// If the join message has already been sent, nothing to do.
 	if cs.hasSentJoinMsg[userID] {
 		// Clean up any scheduled marker if present.
 		delete(cs.joinScheduled, userID)
+		cs.mu.Unlock()
 		return
 	}
 
@@ -744,16 +745,13 @@ func (cs *ChatServer) sendJoinMessage(userID string) {
 	// Clear scheduled marker now that the join message has been sent.
 	delete(cs.joinScheduled, userID)
 	log.Printf("[sendJoinMessage] ✓ Sent join message for %s to %s", userID, targetRoom)
+	cs.mu.Unlock()
 
 	if cs.defaultNsp != nil {
-		messagesCopy := make(Messages)
-		messagesCopy[targetRoom] = make([]Message, len(cs.messages[targetRoom]))
-		copy(messagesCopy[targetRoom], cs.messages[targetRoom])
 		response := map[string]interface{}{
-			"messages": messagesCopy,
+			"messages": Messages{targetRoom: []Message{joinMsg}},
 		}
-		cs.emitNamespaceSigned(cs.defaultNsp, EventServerMessage, response)
-		log.Printf("[sendJoinMessage] ✓ Broadcasted join message for %s", userID)
+		cs.emitVisibleMessage(nil, cs.defaultNsp, EventServerMessage, targetRoom, userID, joinMsg, response)
 	}
 }
 

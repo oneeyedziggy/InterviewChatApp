@@ -29,6 +29,7 @@ import {
 import { ensureDefaultRoomExists } from '../outboundMutations';
 import { dispatchRoomWindowLoaded } from '../events';
 import { withVerifiedPayload } from '../serverSignature';
+import { applyRoomOrganization, refreshCategoryDirectories } from '../categoryOrganization';
 import { type HomeSocketContext, type RegisterListener } from './context';
 
 const applyInitialMessages = async (ctx: HomeSocketContext, data: any) => {
@@ -155,6 +156,7 @@ export const registerInitialDataHandler = (
     withVerifiedPayload(SOCKET_EVENTS.INITIAL_DATA, async (data) => {
       console.log('[Socket] ===== INITIAL_DATA RECEIVED =====');
 
+      await applyRoomOrganization(ctx, data);
       const decryptedRoomCount = await applyEncryptedRoomDirectory(data);
       const decryptedUserCount = await applyEncryptedUserDirectory(data);
       console.log(
@@ -173,6 +175,9 @@ export const registerInitialDataHandler = (
           username,
           incomingUserPubKeys: data.userPubKeys,
         });
+        void refreshCategoryDirectories(ctx, data.userPubKeys).catch((error) =>
+          console.warn('[Socket] Category directory refresh failed:', error),
+        );
       }
 
       if (data?.currentUserId) {

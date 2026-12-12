@@ -2,6 +2,7 @@ import { type Message, type Messages } from '../../../types/types';
 import { SOCKET_EVENTS } from '../../../constants';
 import { loadKeysAsync, storeUserPublicKeys } from '../../gpg';
 import {
+  getRoomNameByRoomId,
   getUserIdByUsername,
   storeIdentityDirectories,
 } from '../../identityMap';
@@ -14,6 +15,7 @@ import {
   maybeSendIdentityDirectoryRefresh,
 } from '../identityDirectory';
 import {
+  appendMissingByIdentity,
   decryptIncomingMessage,
   filterBlockedAuthors,
   scrubMessagesForLocalState,
@@ -37,7 +39,7 @@ import {
 import { dispatchRoomWindowLoaded } from '../events';
 import { withVerifiedPayload } from '../serverSignature';
 import { handleAccessGrant } from './accessGrant';
-import { type HomeSocketContext, type RegisterListener } from './context';
+import { reconcileRoomKeys, type HomeSocketContext, type RegisterListener } from './context';
 
 const touchUserLastSeen = (ctx: HomeSocketContext, messages: unknown) => {
   ctx.setUserLastSeen((prev) => {
@@ -138,10 +140,11 @@ const applyIncomingMessages = async (ctx: HomeSocketContext, data: any) => {
 
   // Compute unread deltas from the current snapshot before scheduling state
   // updates, so unread logic never sees an empty increment map.
-  const currentRoom = getCurrentRoom();
+  const rawCurrentRoom = getCurrentRoom();
+  const currentRoom = getRoomNameByRoomId(rawCurrentRoom) || rawCurrentRoom;
   const unreadIncrements = computeUnreadIncrements(
     decryptedMessages,
-    getChatValues(),
+    reconcileRoomKeys(getChatValues(), appendMissingByIdentity),
     currentRoom,
     new Set(getBlockedUsers()),
   );
@@ -205,7 +208,7 @@ const applyIncomingMessages = async (ctx: HomeSocketContext, data: any) => {
     ...getRoomList(),
     ...Object.keys(decryptedMessages),
   ]);
-  if (!nextVisibleRooms.includes(getCurrentRoom())) {
+  if (!nextVisibleRooms.includes(currentRoom)) {
     setCurrentRoom(resolveFallbackRoom(nextVisibleRooms));
   }
 };
@@ -220,7 +223,7 @@ export const registerServerMessageHandler = (
     SOCKET_EVENTS.SERVER_MESSAGE,
     withVerifiedPayload(SOCKET_EVENTS.SERVER_MESSAGE, async (data) => {
       if ((await applyEncryptedRoomDirectory(data)) > 0) {
-        ctx.reconcileCurrentRoomWithResolvedName('SERVER_MESSAGE');
+        ctx.reconcileRoomsWithResolvedNames('SERVER_MESSAGE');
       }
       if ((await applyEncryptedUserDirectory(data)) > 0) {
         ctx.refreshDisplayedUserLists();

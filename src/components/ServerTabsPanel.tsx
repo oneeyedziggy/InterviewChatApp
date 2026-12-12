@@ -11,6 +11,7 @@ import { JoinServerAsDialog } from './JoinServerAsDialog';
 import { ContextMenuItem, ContextMenuSurface } from './styled/ContextMenu';
 import { createServerForCurrentUser } from '../utils/serverCreation';
 import { parseInviteUrl, type ParsedInviteLink } from '../utils/inviteLinks';
+import { nameLengthError } from '../utils/nameValidation';
 import {
   loadServerMemberships,
   loadServerMembershipsAsync,
@@ -46,6 +47,7 @@ export const ServerTabsPanel = () => {
     anchor: DOMRect;
   } | null>(null);
   const inviteInput = /^(?:\/|https?:\/\/|www\.)/i.test(newServerLabel.trim());
+  const labelError = inviteInput ? '' : nameLengthError(newServerLabel, 'Server name');
 
   useEffect(() => {
     const refresh = () => {
@@ -121,6 +123,7 @@ export const ServerTabsPanel = () => {
   };
 
   const submitAddServer = async () => {
+    if (isCreating || labelError) return;
     const trimmedInput = newServerLabel.trim();
     if (inviteInput) {
       try {
@@ -317,7 +320,7 @@ export const ServerTabsPanel = () => {
           <button
             type="button"
             className="app-primary-button"
-            disabled={!newServerLabel.trim() || isCreating}
+            disabled={!newServerLabel.trim() || isCreating || !!labelError}
             onClick={() => void submitAddServer()}
           >
             {isCreating
@@ -336,6 +339,8 @@ export const ServerTabsPanel = () => {
             autoFocus
             disabled={isCreating}
             value={newServerLabel}
+            aria-invalid={!!labelError}
+            aria-describedby={labelError ? 'server-name-error' : undefined}
             onChange={(event) => {
               setNewServerLabel(event.target.value);
               setCreateError('');
@@ -352,6 +357,7 @@ export const ServerTabsPanel = () => {
             }}
           />
         </label>
+        {labelError && <span id="server-name-error" className="app-auth-error" role="alert">{labelError}</span>}
         {createError && (
           <span className="app-auth-error" role="alert">
             {createError}

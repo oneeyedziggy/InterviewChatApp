@@ -2,6 +2,7 @@ import { type Message } from '../../../types/types';
 import { SOCKET_EVENTS } from '../../../constants';
 import { getBlockedUsers } from '../../userSettings';
 import { filterRoomsForUser } from '../../dmRooms';
+import { getRoomNameByRoomId } from '../../identityMap';
 import {
   applyEncryptedRoomDirectory,
   applyEncryptedUserDirectory,
@@ -37,9 +38,9 @@ export const registerNewRoomHandler = (
   on(
     SOCKET_EVENTS.SERVER_NEW_ROOM,
     withVerifiedPayload(SOCKET_EVENTS.SERVER_NEW_ROOM, async (data) => {
-      const roomsBeforeUpdate = new Set(getRoomList());
+      const previousRooms = getRoomList();
       if ((await applyEncryptedRoomDirectory(data)) > 0) {
-        ctx.reconcileCurrentRoomWithResolvedName('SERVER_NEW_ROOM');
+        ctx.reconcileRoomsWithResolvedNames('SERVER_NEW_ROOM');
       }
       if ((await applyEncryptedUserDirectory(data)) > 0) {
         ctx.refreshDisplayedUserLists();
@@ -79,6 +80,7 @@ export const registerNewRoomHandler = (
       }
 
       if (Array.isArray(data?.rooms) && data.rooms.length > 0) {
+        const roomsBeforeUpdate = new Set(normalizeRoomListEntries(previousRooms));
         const nextRooms = filterRoomsForUser(data.rooms, username).map((room) =>
           normalizeIncomingRoomKey(room, data.rooms as string[]),
         );
@@ -93,7 +95,8 @@ export const registerNewRoomHandler = (
         if (newlyAddedRoom) {
           setCurrentRoom(newlyAddedRoom);
         }
-        if (!nextVisibleRooms.includes(getCurrentRoom())) {
+        const currentRoom = getCurrentRoom();
+        if (!nextVisibleRooms.includes(getRoomNameByRoomId(currentRoom) || currentRoom)) {
           setCurrentRoom(resolveFallbackRoom(nextVisibleRooms));
         }
       }

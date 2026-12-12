@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	server "chat-server-go/internal/server"
 
@@ -261,10 +262,11 @@ func (client *fixtureClient) registerActor(ctx context.Context, index int, invit
 		PublicKey:             public,
 		InviteCode:            inviteCode,
 		UsernamePolicyVersion: 1,
+		UsernameLength:        int64(utf8.RuneCountInString(username)),
 		Timestamp:             time.Now().UnixMilli(),
 		Nonce:                 uuid.NewString(),
 	}
-	proof, err := json.Marshal([]any{"username-register:v1", client.usernameNamespace, request.UserID, request.UsernameHash, request.UsernameCiphertext, request.Timestamp, request.Nonce})
+	proof, err := json.Marshal([]any{"username-register:v2", client.usernameNamespace, request.UserID, request.UsernameHash, request.UsernameCiphertext, request.Timestamp, request.Nonce, request.UsernameLength})
 	if err != nil {
 		return actor{}, err
 	}

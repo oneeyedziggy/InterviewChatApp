@@ -34,7 +34,33 @@ type StateStore interface {
 		userDirectoryUpdatedAt map[string]int64,
 		roomDirectoryUpdatedAt map[string]int64,
 	) error
+	SaveWithIdentityAfterRoomRemoval(
+		messages Messages,
+		rooms []string,
+		users map[string]string,
+		userPubKeys map[string]string,
+		userPubKeysUpdatedAt map[string]int64,
+		userIDs map[string]string,
+		roomIDs map[string]string,
+		roomNameHashes map[string]string,
+		roomNameCiphertexts map[string]string,
+		usernameCiphertexts map[string]string,
+		userDirectoryUpdatedAt map[string]int64,
+		roomDirectoryUpdatedAt map[string]int64,
+		removedRoomID string,
+	) error
 	Load() (Messages, []string, map[string]string, map[string]string, map[string]int64, map[string]string, map[string]string, map[string]string, map[string]string, map[string]string, map[string]int64, map[string]int64, error)
+	LoadRoomOrganization() (RoomOrganization, error)
+	CreateRoomCategory(ciphertext string, updatedAt, expectedRevision int64) (RoomOrganization, string, error)
+	MoveRoomCategory(roomID, categoryID string, expectedRevision int64) (RoomOrganization, error)
+	RefreshCategoryCiphertext(categoryID, ciphertext string, updatedAt, expectedRevision int64) (RoomOrganization, error)
+	RenameRoomCategory(categoryID, ciphertext string, updatedAt, expectedRevision int64) (RoomOrganization, error)
+	DeleteRoomCategory(categoryID, destinationID string, expectedRevision int64) (RoomOrganization, error)
+	ReorderRoomCategory(categoryID, beforeID string, expectedRevision int64) (RoomOrganization, error)
+	ReorderCategoryRoom(categoryID, roomID, beforeID string, expectedRevision int64) (RoomOrganization, error)
+	CreateRegularRoom(room RegularRoomCreation) (RoomOrganization, error)
+	RenameRegularRoom(roomID, ciphertext, nameHash string, expectedUpdatedAt, updatedAt int64) error
+	DeleteRegularRoom(roomID string, expectedRevision int64) (RoomOrganization, error)
 	RoomCreatedAt() (map[string]int64, error)
 	UserJoinedAt() (map[string]int64, error)
 	SetInvitedBy(userID, invitedByUserID string) error

@@ -90,31 +90,12 @@ export const normalizeIncomingRoomKey = (
 };
 
 export const normalizeRoomListEntries = (rooms: string[]): string[] => {
-  const byEffectiveName = new Map<string, string>();
-
-  for (const room of rooms) {
-    if (!isAddressableRoomEntry(room)) {
-      continue;
-    }
-
-    const effectiveName = getRoomNameByRoomId(room) || room;
-    const existing = byEffectiveName.get(effectiveName);
-
-    if (!existing) {
-      byEffectiveName.set(effectiveName, room);
-      continue;
-    }
-
-    // Prefer opaque room IDs that resolve to names over plain-name entries.
-    if (!getRoomNameByRoomId(existing) && getRoomNameByRoomId(room)) {
-      byEffectiveName.set(effectiveName, room);
-    }
-  }
-
-  return Array.from(byEffectiveName.values());
+  return Array.from(new Set(
+    rooms.filter(isAddressableRoomEntry).map((room) => getRoomNameByRoomId(room) || room),
+  ));
 };
 
-/** Normalized union of the given room lists plus every known room-directory ID. */
+/** Normalized union of the given room lists and the known room directory. */
 export const buildCandidateRooms = (...roomLists: string[][]): string[] =>
   normalizeRoomListEntries([
     ...roomLists.flat(),
@@ -135,7 +116,9 @@ export const mergeRoomsIntoList = (
     }
   }
   const normalized = normalizeRoomListEntries(merged);
-  return changed || normalized.length !== prev.length ? normalized : prev;
+  return changed || normalized.length !== prev.length || normalized.some((room, index) => room !== prev[index])
+    ? normalized
+    : prev;
 };
 
 export const resolvePersistedCurrentRoom = (

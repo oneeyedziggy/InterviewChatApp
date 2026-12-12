@@ -26,6 +26,7 @@ const HORIZONTAL_SPLIT_KEY_LEFT = 'home.layout.leftWidthPct';
 const HORIZONTAL_SPLIT_KEY_RIGHT = 'home.layout.rightWidthPct';
 const HORIZONTAL_SEPARATOR_SPACE = 8;
 const RIGHT_PANEL_MIN_WIDTH = 200;
+const LEFT_PANEL_MIN_WIDTH = 256;
 
 const clamp = (value: number, min: number, max: number) => {
   return Math.min(max, Math.max(min, value));
@@ -40,9 +41,12 @@ const getEffectiveSplit = (left: number, right: number, rootWidth: number) => {
     Math.max(14, minimumRight),
     Math.max(34, minimumRight),
   );
-  const effectiveLeft = Math.min(
-    clamp(left, 14, 34),
-    Math.max(0, 68 - effectiveRight),
+  const minimumLeft =
+    availableWidth > 0 ? (LEFT_PANEL_MIN_WIDTH / availableWidth) * 100 : 14;
+  const effectiveLeft = clamp(
+    left,
+    Math.max(14, minimumLeft),
+    Math.max(minimumLeft, Math.min(34, 68 - effectiveRight)),
   );
   return {
     left: effectiveLeft,
@@ -299,13 +303,13 @@ export const AppLayoutRow = ({ children }: PropsWithChildren) => {
   }, [childParts.length, isMobileCarousel]);
 
   const shouldStartCarouselDrag = (target: EventTarget | null) => {
-    if (!(target instanceof HTMLElement)) {
+    if (!(target instanceof Element)) {
       return true;
     }
 
     return (
       target.closest(
-        'button, a, input, textarea, select, label, [role="button"], [role="link"]',
+        'button, a, input, textarea, select, label, summary, [role="button"], [role="link"]',
       ) === null
     );
   };
@@ -426,9 +430,8 @@ export const AppLayoutRow = ({ children }: PropsWithChildren) => {
       if (side === 'left') {
         const nextLeft =
           ((pointerBoundary - rect.left) / split.availableWidth) * 100;
-        const maximumLeft = Math.min(34, Math.max(0, 68 - split.right));
         setLeftWidthPct(
-          clamp(nextLeft, Math.min(14, maximumLeft), maximumLeft),
+          getEffectiveSplit(nextLeft, rightWidthPct, rect.width).left,
         );
       } else {
         const nextRight =

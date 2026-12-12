@@ -358,6 +358,16 @@ export const storeIdentityDirectories = (
   saveState(state, scope);
 };
 
+export const removeRoomIdentity = (roomId: string): void => {
+  const state = loadState();
+  delete state.roomIdToName[roomId];
+  delete state.roomIdUpdatedAt[roomId];
+  for (const [name, id] of Object.entries(state.roomNameToId)) {
+    if (id === roomId) delete state.roomNameToId[name];
+  }
+  saveState(state);
+};
+
 export const getUserIdByUsername = (username: string): string | undefined => {
   if (!username || typeof window === 'undefined') return undefined;
   const matches = Object.entries(loadState().userIdToName).filter(

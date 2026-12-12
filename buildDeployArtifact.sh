@@ -1,12 +1,55 @@
 #!/usr/bin/env bash
 set -e
 
+usage() {
+  cat <<'EOF'
+Usage: ./buildDeployArtifact.sh [OPTIONS]
+
+  -c, --clean-cache  Also remove project-local build caches:
+                     mls-wasm/target and node_modules/.cache/{rspack,.swc,jiti}.
+                     Dependencies and global package caches are retained.
+  -h, --help         Show this help and exit without building or deleting.
+
+Every build clears out, bin, dist/deploy.tar.gz and generated MLS output files.
+The existing deploy artifact is retained if dependency installation fails.
+EOF
+}
+
+CLEAN_CACHE=false
+for arg in "$@"; do
+  case "$arg" in
+    -h|--help) usage; exit 0 ;;
+    -c|--clean-cache) CLEAN_CACHE=true ;;
+    *) echo "Unknown option: $arg" >&2; usage >&2; exit 2 ;;
+  esac
+done
+
 # Determine project root (directory of this script)
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$DIR"
 
 DEPLOY_BASE_PATH="/chatApp"
 TAR_FILE="dist/deploy.tar.gz"
+
+if [ ! -f package.json ] || [ ! -f server-go/go.mod ]; then
+  echo "Error: package.json and server-go/go.mod are required for a deployment build." >&2
+  exit 1
+fi
+
+for parent in public public/mls-wasm mls-wasm mls-wasm/pkg dist; do
+  if [ -L "$parent" ]; then
+    echo "Refusing to clean through symbolic link: $parent" >&2
+    exit 1
+  fi
+done
+if [ "$CLEAN_CACHE" = true ]; then
+  for parent in node_modules node_modules/.cache; do
+    if [ -L "$parent" ]; then
+      echo "Refusing to clean through symbolic link: $parent" >&2
+      exit 1
+    fi
+  done
+fi
 
 # ----------------------- Node build -----------------------
 if [ -f package.json ]; then
@@ -20,13 +63,20 @@ if [ -f package.json ]; then
 
   # Keep the last deployable artifact if dependency installation fails.
   echo "Cleaning up previous build directories..."
-  rm -rf out bin dist/deploy.tar.gz
+  rm -rf -- out bin
+  rm -f -- dist/deploy.tar.gz \
+    public/mls-wasm/chat_mls_wasm.js public/mls-wasm/chat_mls_wasm_bg.wasm \
+    mls-wasm/pkg/chat_mls_wasm.js mls-wasm/pkg/chat_mls_wasm_bg.wasm \
+    mls-wasm/pkg/chat_mls_wasm.d.ts mls-wasm/pkg/chat_mls_wasm_bg.wasm.d.ts
+  if [ "$CLEAN_CACHE" = true ]; then
+    echo "Cleaning project-local build caches..."
+    rm -rf -- mls-wasm/target node_modules/.cache/rspack \
+      node_modules/.cache/.swc node_modules/.cache/jiti
+  fi
 
   echo "Running Rsbuild SPA build for deploy path $DEPLOY_BASE_PATH..."
   APP_BASE_PATH="$DEPLOY_BASE_PATH" npm run build
   echo "Node build succeeded."
-else
-  echo "No package.json – skipping Node steps."
 fi
 
 # Verify static site output
@@ -56,8 +106,6 @@ if [ -f server-go/go.mod ]; then
     exit 1
   fi
   echo "Go build succeeded. Binary placed at bin/server."
-else
-  echo "go.mod not found in ./server-go – skipping Go build."
 fi
 
 # --------------------- Package output --------------------

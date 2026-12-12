@@ -2,6 +2,9 @@ import { type Dispatch, type KeyboardEvent, type SetStateAction } from 'react';
 import { type Socket } from '../../utils/websocketClient';
 import { type Messages } from '../../types/types';
 import type { RoomDisplayChoice } from '../../modules/contract';
+import type { RoomOrganization } from '../../utils/homeSocket/categoryOrganization';
+
+export type RoomCategorySelection = { categoryId: string; revision: number };
 
 export type JoinRequest = {
   requestingUserId: string;
@@ -18,6 +21,18 @@ export type HomeAuthContextValue = {
 
 export type HomeRoomsContextValue = {
   username: string;
+  canManageRooms: boolean;
+  renameRoom: (room: string, label: string) => Promise<void>;
+  deleteRoom: (room: string) => Promise<void>;
+  socket: Socket | undefined;
+  blockedUsers: string[];
+  roomOrganization: RoomOrganization | undefined;
+  createCategory: (label: string) => Promise<string>;
+  moveRoomCategory: (room: string, categoryId: string) => Promise<void>;
+  renameCategory: (categoryId: string, label: string) => Promise<void>;
+  deleteCategory: (categoryId: string, destinationId: string) => Promise<void>;
+  reorderCategory: (categoryId: string, beforeId?: string) => Promise<void>;
+  reorderCategoryRoom: (categoryId: string, roomId: string, beforeId?: string) => Promise<void>;
   roomList: string[];
   leftRooms: Set<string>;
   roomNotifications: Record<string, number>;
@@ -27,8 +42,7 @@ export type HomeRoomsContextValue = {
   setNewRoomName: (roomName: string) => void;
   hideRoom: (room: string) => void;
   showRoom: (room: string) => void;
-  onNewRoomKeyDownHandler: (e: KeyboardEvent<HTMLInputElement>) => void;
-  makeNewRoom: (display?: RoomDisplayChoice) => void | Promise<void>;
+  makeNewRoom: (display?: RoomDisplayChoice, category?: RoomCategorySelection) => void | Promise<void>;
 };
 
 export type HomeComposerContextValue = {
@@ -111,6 +125,7 @@ export type HomePageState = {
   username: string;
   isSwitchingServer: boolean;
   roomList: string[];
+  roomOrganization: RoomOrganization | undefined;
   leftRooms: Set<string>;
   roomNotifications: Record<string, number>;
   hiddenDmUnreadBaseline: Record<string, number>;

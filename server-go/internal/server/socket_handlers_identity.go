@@ -417,6 +417,7 @@ func (cs *ChatServer) handleRequestInitialData(socket wsrt.ServerSocket, data in
 	// Keep presence mapping accurate for online users even if they haven't sent chat messages yet.
 	cs.registerUserFromAuth(requestUserID, socketIDStr)
 
+	cs.roomCreationMu.Lock()
 	cs.mu.RLock()
 	selectedRoom := currentRoom
 	if selectedRoom == "" {
@@ -455,6 +456,14 @@ func (cs *ChatServer) handleRequestInitialData(socket wsrt.ServerSocket, data in
 
 	loggedInUsers, activeUsers := cs.getUserLists()
 
+	organization, err := cs.store.LoadRoomOrganization()
+	if err != nil {
+		cs.roomCreationMu.Unlock()
+		log.Printf("[%s] ✗ Failed to load room organization: %v", socketIDStr, err)
+		emitActionResult(socket, "initialData", false, "persistence_failed", "Unable to load room organization")
+		return
+	}
+	cs.roomCreationMu.Unlock()
 	initialData := map[string]interface{}{
 		"messages":               messagesCopy,
 		"rooms":                  roomsCopy,
@@ -465,6 +474,7 @@ func (cs *ChatServer) handleRequestInitialData(socket wsrt.ServerSocket, data in
 		"roomMembers":            roomMembersCopy,
 		"userLastSeen":           userLastSeenCopy,
 		"currentUserId":          requestUserID,
+		"organization":           organization,
 		"roomNameCiphertexts":    cs.roomNameCiphertextsForRooms(roomsCopy),
 		"roomDirectoryUpdatedAt": cs.roomDirectoryUpdatedAtForRooms(roomsCopy),
 		"messageWindow": map[string]interface{}{

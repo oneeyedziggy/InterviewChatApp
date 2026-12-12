@@ -72,12 +72,14 @@ describe('createServerForCurrentUser', () => {
     });
     const signed = JSON.parse(vi.mocked(signDetachedText).mock.calls[0][0]);
     expect(signed).toEqual([
-      'server-create:v2',
+      'server-create:v3',
       'capability',
       'account-id',
       'tenant-namespace:originaluser',
       'owner-only-ciphertext',
       1,
+      12,
+      4,
     ]);
     expect(upsertServerMembership).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -90,5 +92,10 @@ describe('createServerForCurrentUser', () => {
       expect.objectContaining({ serverId: 'tenant-id' }),
     );
     expect(created.username).toBe('originaluser');
+  });
+
+  it('rejects an oversized server label before requesting a capability', async () => {
+    await expect(createServerForCurrentUser('😀'.repeat(101))).rejects.toThrow('100 characters');
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

@@ -29,24 +29,27 @@ describe('username identity policy v1', () => {
     );
     expect(
       JSON.parse(
-        registrationSigningText('ns', 'id', 'hash', 'cipher', 123, 'nonce'),
+        registrationSigningText('ns', 'id', 'hash', 'cipher', 123, 'nonce', 8),
       ),
     ).toEqual([
-      'username-register:v1',
+      'username-register:v2',
       'ns',
       'id',
       'hash',
       'cipher',
       123,
       'nonce',
+      8,
     ]);
     expect(
-      JSON.parse(serverCreationSigningText('cap', 'id', 'hash', 'cipher', 1)),
-    ).toEqual(['server-create:v2', 'cap', 'id', 'hash', 'cipher', 1]);
+      JSON.parse(serverCreationSigningText('cap', 'id', 'hash', 'cipher', 1, 8, 4)),
+    ).toEqual(['server-create:v3', 'cap', 'id', 'hash', 'cipher', 1, 8, 4]);
   });
   it('counts code points and rejects controls and invisibles before trimming', () => {
     expect(validateUsername('short')).toContain('8');
-    expect(validateUsername('x'.repeat(65))).toContain('64');
+    expect(validateUsername('x'.repeat(100))).toBe('');
+    expect(validateUsername('x'.repeat(101))).toContain('100');
+    expect(validateUsername('\uFB03'.repeat(34))).toContain('100');
     expect(validateUsername('\u{1f600}'.repeat(8))).toBe('');
     for (const character of ['\n', '\u200b', '\u202e', '\u034f', '\ufe0f'])
       expect(validateUsername(`username${character}`)).toContain('invisible');

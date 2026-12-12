@@ -1,3 +1,5 @@
+import { nameLengthError } from './nameValidation';
+
 export const USERNAME_POLICY_VERSION = 1 as const;
 export const USERNAME_TAKEN_MESSAGE =
   'That username is already used on this server. Choose another.';
@@ -22,7 +24,8 @@ export const validateUsername = (name: string): string => {
   }
   const length = Array.from(normalized).length;
   if (length < 8) return 'Username must be at least 8 characters.';
-  if (length > 64) return 'Username must be at most 64 characters.';
+  const lengthError = nameLengthError(normalized, 'Username');
+  if (lengthError) return lengthError;
   return '';
 };
 
@@ -78,15 +81,17 @@ export const registrationSigningText = (
   ciphertext: string,
   timestamp: number,
   nonce: string,
+  usernameLength: number,
 ) =>
   JSON.stringify([
-    'username-register:v1',
+    'username-register:v2',
     namespace,
     userId,
     hash,
     ciphertext,
     timestamp,
     nonce,
+    usernameLength,
   ]);
 
 export const availabilitySigningText = (
@@ -95,14 +100,16 @@ export const availabilitySigningText = (
   hash: string,
   timestamp: number,
   nonce: string,
+  usernameLength: number,
 ) =>
   JSON.stringify([
-    'username-availability:v1',
+    'username-availability:v2',
     serverId,
     userId,
     hash,
     timestamp,
     nonce,
+    usernameLength,
   ]);
 
 export const serverCreationSigningText = (
@@ -111,12 +118,16 @@ export const serverCreationSigningText = (
   hash: string,
   ciphertext: string,
   policyVersion: number,
+  usernameLength: number,
+  serverNameLength: number,
 ) =>
   JSON.stringify([
-    'server-create:v2',
+    'server-create:v3',
     capability,
     userId,
     hash,
     ciphertext,
     policyVersion,
+    usernameLength,
+    serverNameLength,
   ]);

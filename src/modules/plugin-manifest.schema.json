@@ -3,28 +3,59 @@
   "title": "InterviewChatApp Plugin Manifest v1",
   "type": "object",
   "additionalProperties": false,
-  "required": ["specVersion", "id", "kind", "displayName", "artifactDigest", "artifactEncoding", "permissions"],
+  "required": [
+    "specVersion",
+    "id",
+    "kind",
+    "displayName",
+    "artifactDigest",
+    "artifactEncoding",
+    "permissions"
+  ],
   "properties": {
     "specVersion": { "const": 1 },
-    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,47}@[1-9][0-9]{0,2}(?![\\s\\S])" },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,47}@[1-9][0-9]{0,2}(?![\\s\\S])"
+    },
     "kind": { "enum": ["display", "content-transform"] },
-    "displayName": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "\\S" },
-    "artifactDigest": { "type": "string", "pattern": "^[a-f0-9]{64}(?![\\s\\S])" },
+    "displayName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "pattern": "\\S"
+    },
+    "artifactDigest": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}(?![\\s\\S])"
+    },
     "artifactEncoding": { "const": "gzip" },
     "permissions": {
       "type": "array",
       "uniqueItems": true,
       "items": {
-        "enum": ["room:events", "message:read", "message:render-override", "storage:local"]
+        "enum": [
+          "room:events",
+          "message:read",
+          "message:render-override",
+          "storage:local"
+        ]
       }
     },
     "externalChat": { "enum": ["visible", "collapsible", "hidden"] },
     "eventKinds": {
-      "type": "array", "minItems": 1, "maxItems": 32,
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 32,
       "items": {
-        "type": "object", "additionalProperties": false, "required": ["kind", "ephemeral"],
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "ephemeral"],
         "properties": {
-          "kind": { "type": "string", "pattern": "^(?!host:)[a-z][a-z0-9:-]{0,63}(?![\\s\\S])" },
+          "kind": {
+            "type": "string",
+            "pattern": "^(?!host:)[a-z][a-z0-9:-]{0,63}(?![\\s\\S])"
+          },
           "ephemeral": { "type": "boolean" }
         }
       }
@@ -48,7 +79,11 @@
       }
     },
     {
-      "if": { "properties": { "permissions": { "contains": { "const": "room:events" } } } },
+      "if": {
+        "properties": {
+          "permissions": { "contains": { "const": "room:events" } }
+        }
+      },
       "then": { "required": ["eventKinds"] },
       "else": { "not": { "required": ["eventKinds"] } }
     }

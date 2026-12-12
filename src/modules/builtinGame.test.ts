@@ -7,7 +7,7 @@ describe('packaged chatGame restricted runtime',()=>{
   it('runs self-contained game code with constrained views and declared actions',async()=>{
     const manifest=APP_BUNDLED_PLUGIN_RELEASES.find(value=>value.id==='chat-game@1')!;
     expect(manifest).toBeDefined();
-    const release=await verifyBundledPlugin(manifest,bundledPluginArtifact(manifest.id));
+    const release=await verifyBundledPlugin(manifest,bundledPluginArtifact(manifest.id,manifest.artifactDigest));
     const first=await RestrictedPluginRuntime.create(release.source);
     const second=await RestrictedPluginRuntime.create(release.source);
     const input={self:{userId:'alice'},params:{seed:42,generatorVersion:1},moduleDigest:manifest.artifactDigest,messages:[]};

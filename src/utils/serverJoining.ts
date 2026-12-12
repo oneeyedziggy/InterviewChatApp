@@ -1,5 +1,6 @@
 import { apiPathForServer } from './appPaths';
 import { authenticatedFetch } from './authenticatedTransport';
+import { countUnicodeCodePoints } from './unicode';
 import {
   buildOpaqueUsernameEnvelope,
   fetchServerPublicKey,
@@ -47,6 +48,7 @@ export const joinServerFromInvite = async (
   }
   const status = parseUsernameContext(await statusResponse.json());
   const displayName = normalizeUsername(selectedUsername ?? keys.username);
+  const usernameLength = countUnicodeCodePoints(displayName);
 
   const opaqueIdentity = await buildOpaqueUsernameEnvelope(
     displayName,
@@ -63,6 +65,7 @@ export const joinServerFromInvite = async (
       opaqueIdentity.usernameCiphertext,
       timestamp,
       nonce,
+      usernameLength,
     ),
     keys.privateKey,
   );
@@ -75,6 +78,7 @@ export const joinServerFromInvite = async (
         userId: keys.userId,
         usernameHash: opaqueIdentity.usernameHash,
         usernameCiphertext: opaqueIdentity.usernameCiphertext,
+        usernameLength,
         publicKey: keys.publicKey,
         inviteCode: invite.inviteCode,
         usernamePolicyVersion: 1,
@@ -125,6 +129,7 @@ export const joinServerFromInvite = async (
           userId,
           sessionId,
           ...opaqueIdentity,
+          usernameLength,
           usernamePolicyVersion: 1,
         }),
       },

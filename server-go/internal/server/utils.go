@@ -31,6 +31,8 @@ func shouldSignServerEvent(event string) bool {
 	case EventInitialData,
 		authOperationResultEvent,
 		EventServerActionResult,
+		EventServerRoomOrganization,
+		EventServerRoomUpdated,
 		EventServerMessage,
 		EventServerModuleEvent,
 		EventServerVoteUpdate,
@@ -322,11 +324,9 @@ func (cs *ChatServer) sendToUserIDs(defaultNsp *wsrt.Namespace, userIDs []string
 	}
 
 	cs.mu.RLock()
-	defer cs.mu.RUnlock()
-
 	log.Printf("[sendToUserIDs] Attempting to send %s to user IDs: %v", event, userIDs)
 	log.Printf("[sendToUserIDs] Current socket map size: %d", len(cs.userSocketsByID))
-
+	socketIDs := make([]string, 0, len(userIDs))
 	for _, userID := range userIDs {
 		if userID == "" {
 			continue
@@ -336,8 +336,11 @@ func (cs *ChatServer) sendToUserIDs(defaultNsp *wsrt.Namespace, userIDs []string
 			log.Printf("[sendToUserIDs] ✗ UserID %s not found in active sockets", userID)
 			continue
 		}
+		socketIDs = append(socketIDs, socketID)
+	}
+	cs.mu.RUnlock()
+	for _, socketID := range socketIDs {
 		cs.emitNamespaceRoomSigned(defaultNsp, wsrt.Room(socketID), event, data)
-		log.Printf("[sendToUserIDs] ✓ Sent %s to userID %s (socketID: %s)", event, userID, socketID)
 	}
 }
 

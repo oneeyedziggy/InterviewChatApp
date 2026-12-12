@@ -39,7 +39,8 @@ import {
   storeIdentityDirectories,
 } from '@/utils/identityMap';
 import PasswordVisibilityToggle from '@/components/PasswordVisibilityToggle';
-import { registrationSigningText } from '../utils/usernameIdentity';
+import { normalizeUsername, registrationSigningText } from '../utils/usernameIdentity';
+import { countUnicodeCodePoints } from '../utils/unicode';
 import { InviteInvalidNotice } from '../components/InviteInvalidNotice';
 import {
   loadServerMembershipsAsync,
@@ -514,6 +515,7 @@ const LoginPage = () => {
             opaqueIdentity.usernameCiphertext,
             timestamp,
             nonce,
+            countUnicodeCodePoints(normalizeUsername(username)),
           ),
           keys.privateKey,
         );
@@ -524,6 +526,7 @@ const LoginPage = () => {
             userId,
             usernameHash: opaqueIdentity.usernameHash,
             usernameCiphertext: opaqueIdentity.usernameCiphertext,
+            usernameLength: countUnicodeCodePoints(normalizeUsername(username)),
             publicKey: keys.publicKey,
             inviteCode,
             usernamePolicyVersion: 1,

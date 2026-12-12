@@ -6,6 +6,9 @@ import {
   updateStoredSessionForUser,
 } from './gpg';
 import { upsertServerMembership } from './serverRegistry';
+import { requireValidNameLength } from './nameValidation';
+import { countUnicodeCodePoints } from './unicode';
+import { normalizeUsername, serverCreationSigningText } from './usernameIdentity';
 
 export type CreatedServer = {
   serverId: string;
@@ -25,6 +28,7 @@ export class ServerCreationError extends Error {}
 export const createServerForCurrentUser = async (
   requestedLabel: string,
 ): Promise<CreatedServer> => {
+  requireValidNameLength(requestedLabel, 'Server name');
   const keys = await loadKeysAsync();
   if (!keys?.privateKey || !keys.publicKey || !keys.userId) {
     throw new ServerCreationError(
@@ -59,20 +63,23 @@ export const createServerForCurrentUser = async (
   }
 
   const userId = keys.userId;
+  const usernameLength = countUnicodeCodePoints(normalizeUsername(keys.username));
+  const serverNameLength = countUnicodeCodePoints(requestedLabel.trim());
   const opaqueIdentity = await buildOpaqueUsernameEnvelope(
     keys.username,
     capabilityData.serverPublicKey,
     capabilityData.usernameNamespace,
   );
   const signature = await signDetachedText(
-    JSON.stringify([
-      'server-create:v2',
+    serverCreationSigningText(
       capabilityData.capability,
       userId,
       opaqueIdentity.usernameHash,
       opaqueIdentity.usernameCiphertext,
       capabilityData.usernamePolicyVersion,
-    ]),
+      usernameLength,
+      serverNameLength,
+    ),
     keys.privateKey,
   );
 
@@ -87,6 +94,8 @@ export const createServerForCurrentUser = async (
       usernameHash: opaqueIdentity.usernameHash,
       usernameCiphertext: opaqueIdentity.usernameCiphertext,
       usernamePolicyVersion: capabilityData.usernamePolicyVersion,
+      usernameLength,
+      serverNameLength,
     }),
   });
   const data = (await response.json()) as {
@@ -95,6 +104,7 @@ export const createServerForCurrentUser = async (
     sessionId?: string;
     serverPublicKey?: string;
     userId?: string;
+    error?: string;
   };
   if (
     !response.ok ||
@@ -103,7 +113,7 @@ export const createServerForCurrentUser = async (
     !data.serverPublicKey ||
     (data.userId && data.userId !== userId)
   ) {
-    throw new ServerCreationError('Failed to create the server.');
+    throw new ServerCreationError(data.error || 'Failed to create the server.');
   }
 
   await updateStoredSessionForUser({

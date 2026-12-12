@@ -59,7 +59,8 @@ export const registerActionResultHandler = (
     }
 
     // MLS-only: the awaiting request handles failures instead of the shared action alert.
-    if (action.startsWith('clientMls')) return;
+    if (action.startsWith('clientMls') || action.startsWith('clientCategory') ||
+        action === SOCKET_EVENTS.CLIENT_ROOM_RENAME || action === SOCKET_EVENTS.CLIENT_ROOM_DELETE) return;
 
     if (action === 'identityRefresh') {
       console.warn(

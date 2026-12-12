@@ -370,7 +370,7 @@ func TestSignedMutationHandlersRejectAnotherUsersKey(t *testing.T) {
 		{
 			name: EventClientNewRoom,
 			payload: base(map[string]interface{}{
-				"roomNameCiphertext": "ciphertext",
+				"roomNameCiphertext": "ciphertext", "nameLength": 9,
 				"roomNameHash": "room-hash",
 				"roomDirectoryUpdatedAt": time.Now().UnixMilli(),
 			}),
@@ -542,7 +542,7 @@ func TestTwoUserServerContract(t *testing.T) {
 	ownerRoomCipher := twoUserCiphertext(t, roomPlaintext, alice)
 	stamp := time.Now().UnixMilli()
 	sockets[0].invokeEvent(t, EventClientNewRoom, twoUserSigned(t, alice, EventClientNewRoom, map[string]interface{}{
-		"roomNameCiphertext": ownerRoomCipher, "roomNameHash": roomHash, "roomDirectoryUpdatedAt": stamp,
+		"roomNameCiphertext": ownerRoomCipher, "roomNameHash": roomHash, "roomDirectoryUpdatedAt": stamp, "nameLength": len([]rune(roomPlaintext)),
 	}))
 	twoUserAction(t, sockets[0], "newRoom", true, "ok")
 	created := twoUserResponse(t, cs, sockets[0], EventServerNewRoom)

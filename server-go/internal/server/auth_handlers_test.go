@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -11,8 +12,175 @@ import (
 	"testing"
 	"time"
 
+	wsrt "chat-server-go/websocket"
+
 	"github.com/ProtonMail/gopenpgp/v2/crypto"
+	"github.com/google/uuid"
+	"github.com/gorilla/websocket"
 )
+
+func TestRegularMessageBroadcastRequiresAuthenticatedSocket(t *testing.T) {
+	server := newIntegrationTestServer(t)
+	defer server.sessionCache.Close()
+	defer server.userCache.Close()
+	var err error
+	server.auth, err = newAuthStore(server.store.(*SQLiteStore))
+	if err != nil {
+		t.Fatal(err)
+	}
+	server.serverID = "tenant"
+	server.userJoinedAt = make(map[string]int64)
+	server.messages["shared"] = []Message{}
+	server.rooms = append(server.rooms, "shared")
+	server.roomIDs["shared"] = "shared-id"
+	server.roomsByID["shared-id"] = "shared"
+
+	sio := wsrt.NewServer(nil)
+	server.SetupSocketHandlers(sio)
+	httpServer := httptest.NewServer(sio)
+	t.Cleanup(func() {
+		_ = sio.Close()
+		httpServer.Close()
+	})
+	connect := func() *websocket.Conn {
+		t.Helper()
+		conn, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(httpServer.URL, "http"), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = conn.Close() })
+		return conn
+	}
+	readEvent := func(conn *websocket.Conn, event string) map[string]interface{} {
+		t.Helper()
+		if err := conn.SetReadDeadline(time.Now().Add(5 * time.Second)); err != nil {
+			t.Fatal(err)
+		}
+		for {
+			var message struct {
+				Event   string          `json:"event"`
+				Payload json.RawMessage `json:"payload"`
+			}
+			if err := conn.ReadJSON(&message); err != nil {
+				t.Fatalf("waiting for %s: %v", event, err)
+			}
+			if message.Event == event {
+				var payload map[string]interface{}
+				if err := json.Unmarshal(message.Payload, &payload); err != nil {
+					t.Fatal(err)
+				}
+				return payload
+			}
+		}
+	}
+	sendSigned := func(conn *websocket.Conn, user *testUserSigner, event string, sequence uint64, payload string) {
+		t.Helper()
+		now := time.Now()
+		request := signedAuthRequest{
+			Version: "auth-request:v2", Tenant: server.serverID, UserID: user.userID,
+			Session: user.sessionID, Purpose: "ws:" + event, CreatedAt: now.UnixMilli(),
+			ExpiresAt: now.Add(time.Minute).UnixMilli(), Sequence: sequence,
+			OperationID: uuid.NewString(), Payload: payload,
+		}
+		signature, err := user.privateRing.SignDetached(crypto.NewPlainMessageFromString(request.signingInput()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		request.Signature, err = signature.GetArmored()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := conn.WriteJSON(map[string]interface{}{"event": event, "payload": map[string]interface{}{"auth": request}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	authenticated := func(userID string) (*websocket.Conn, *testUserSigner) {
+		t.Helper()
+		user := newTestUserSigner(t, userID, "")
+		user.sessionID, err = server.issueAuthSession(userID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		server.mu.Lock()
+		server.userPubKeys[userID] = user.publicKey
+		server.hasSentJoinMsg[userID] = true
+		server.mu.Unlock()
+		conn := connect()
+		sendSigned(conn, user, EventClientRequestInitialData, 1, `{}`)
+		readEvent(conn, EventInitialData)
+		return conn, user
+	}
+
+	sender, alice := authenticated("alice")
+	receiver, _ := authenticated("bob")
+	receiverSecond, _ := authenticated("bob")
+	revoked, _ := authenticated("revoked")
+	unauthenticated := connect()
+	readEvent(unauthenticated, "connect")
+	if err := unauthenticated.WriteJSON(map[string]interface{}{
+		"event": EventClientRequestInitialData, "payload": map[string]interface{}{},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if result := readEvent(unauthenticated, EventServerActionResult); result["success"] != false {
+		t.Fatalf("unauthenticated request did not receive an error: %+v", result)
+	}
+	server.broadcastUserListUpdate()
+	server.emitNamespaceSigned(sio.Of("/"), EventServerNewRoom, map[string]interface{}{"marker": "before-revocation"})
+	for _, conn := range []*websocket.Conn{sender, receiver, receiverSecond, revoked} {
+		if payload := readEvent(conn, EventServerNewRoom); payload["marker"] != "before-revocation" {
+			t.Fatalf("unexpected namespace event: %+v", payload)
+		}
+	}
+	if err := server.auth.revokeUser(server.serverID, "revoked"); err != nil {
+		t.Fatal(err)
+	}
+	server.emitNamespaceSigned(sio.Of("/"), EventServerNewRoom, map[string]interface{}{"marker": "after-revocation"})
+	for _, conn := range []*websocket.Conn{sender, receiver, receiverSecond} {
+		if payload := readEvent(conn, EventServerNewRoom); payload["marker"] != "after-revocation" {
+			t.Fatalf("unexpected namespace event: %+v", payload)
+		}
+	}
+
+	sendSigned(sender, alice, EventClientMessage, 2, `{"roomId":"shared-id","encryptedMessage":"ciphertext"}`)
+	for _, conn := range []*websocket.Conn{sender, receiver, receiverSecond} {
+		payload := readEvent(conn, EventServerMessage)
+		messages := payload["messages"].(map[string]interface{})["shared-id"].([]interface{})
+		if messages[0].(map[string]interface{})["encryptedMessage"] != "ciphertext" {
+			t.Fatalf("unexpected message: %+v", payload)
+		}
+	}
+	if err := server.auth.revokeUser(server.serverID, "bob"); err != nil {
+		t.Fatal(err)
+	}
+	sendSigned(sender, alice, EventClientMessage, 3, `{"roomId":"shared-id","encryptedMessage":"second ciphertext"}`)
+	readEvent(sender, EventServerMessage)
+	for _, test := range []struct {
+		conn            *websocket.Conn
+		unauthenticated bool
+	}{{unauthenticated, true}, {revoked, false}, {receiver, false}, {receiverSecond, false}, {sender, false}} {
+		conn := test.conn
+		if err := conn.SetReadDeadline(time.Now().Add(300 * time.Millisecond)); err != nil {
+			t.Fatal(err)
+		}
+		for {
+			var message struct {
+				Event string `json:"event"`
+			}
+			err := conn.ReadJSON(&message)
+			if err != nil {
+				if timeout, ok := err.(net.Error); !ok || !timeout.Timeout() {
+					t.Fatalf("reading unauthorized socket: %v", err)
+				}
+				break
+			}
+			if message.Event == EventServerMessage || message.Event == EventServerNewRoom ||
+				(test.unauthenticated && message.Event == EventServerUserListUpdate) {
+				t.Fatalf("unexpected protected event %s on socket", message.Event)
+			}
+		}
+	}
+}
 
 func TestAuthLoginPublicChallengeWithoutServerPrivateKey(t *testing.T) {
 	store, err := NewSQLiteStore(filepath.Join(t.TempDir(), "auth.db"))
@@ -149,6 +317,16 @@ func TestAuthLoginPublicChallengeWithoutServerPrivateKey(t *testing.T) {
 	if called != 1 {
 		t.Fatalf("socket handler called %d times", called)
 	}
+	if identity := server.deliverySockets[string(wire.ID())]; identity.userID != "user" || identity.session != response.SessionID {
+		t.Fatal("verified socket did not register its authenticated delivery identity")
+	}
+	server.deliverySockets["second"] = socketDeliveryIdentity{userID: "user", session: response.SessionID}
+	server.deliverySockets["expired"] = socketDeliveryIdentity{userID: "user", session: "invalid"}
+	rooms := server.visibleDeliveryRooms([]string{"user"})
+	if len(rooms) != 2 || !contains([]string{string(rooms[0]), string(rooms[1])}, "socket") ||
+		!contains([]string{string(rooms[0]), string(rooms[1])}, "second") {
+		t.Fatalf("delivery did not isolate invalid sessions or include both live sockets: %v", rooms)
+	}
 	if actionResult, ok := wire.lastEmitFor(EventServerActionResult); !ok || actionResult.args[0].(map[string]interface{})["operationId"] != signed.OperationID {
 		t.Fatal("action result was not tagged with its operation")
 	}
@@ -183,6 +361,12 @@ func TestAuthLoginPublicChallengeWithoutServerPrivateKey(t *testing.T) {
 	if err := verifyAuthSignature(publicKey, buildServerSigningInput(serverProof), serverProof.Signature, time.Now()); err != nil {
 		t.Fatal("invalid operation acknowledgement signature")
 	}
+	if err := server.auth.revokeUser(server.serverID, "user"); err != nil {
+		t.Fatal(err)
+	}
+	if rooms := server.visibleDeliveryRooms([]string{"user"}); len(rooms) != 0 {
+		t.Fatalf("revoked sessions still receive private updates: %v", rooms)
+	}
 }
 
 func TestAuthRoomCreationPersistsBeforeAcknowledgement(t *testing.T) {
@@ -207,7 +391,7 @@ func TestAuthRoomCreationPersistsBeforeAcknowledgement(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	request := signedAuthRequest{Version: "auth-request:v2", Tenant: server.serverID, UserID: "user", Session: token, Purpose: "ws:" + EventClientNewRoom, CreatedAt: time.Now().UnixMilli(), ExpiresAt: time.Now().Add(time.Minute).UnixMilli(), Sequence: 1, OperationID: "room-operation-123", Payload: `{"roomNameHash":"hash","roomNameCiphertext":"ciphertext","roomDirectoryUpdatedAt":1}`}
+	request := signedAuthRequest{Version: "auth-request:v2", Tenant: server.serverID, UserID: "user", Session: token, Purpose: "ws:" + EventClientNewRoom, CreatedAt: time.Now().UnixMilli(), ExpiresAt: time.Now().Add(time.Minute).UnixMilli(), Sequence: 1, OperationID: "room-operation-123", Payload: `{"roomNameHash":"hash","roomNameCiphertext":"ciphertext","roomDirectoryUpdatedAt":1,"nameLength":4}`}
 	detached, err := keyRing.SignDetached(crypto.NewPlainMessageFromString(request.signingInput()))
 	if err != nil {
 		t.Fatal(err)

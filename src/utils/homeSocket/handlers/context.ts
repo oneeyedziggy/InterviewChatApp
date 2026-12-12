@@ -5,6 +5,7 @@ import type { JoinRequest } from '../../../contexts/home/homePageTypes';
 import { getRoomNameByRoomId, getUsernameByUserId } from '../../identityMap';
 import { appendMissingByIdentity } from '../messageState';
 import { toDisplayUsers } from '../roomKeys';
+import type { RoomOrganization } from '../categoryOrganization';
 
 export type InitSocketArgs = {
   authToken: string;
@@ -30,6 +31,7 @@ export type InitSocketArgs = {
   getRoomList: () => string[];
   setHiddenDmUnreadBaseline: Dispatch<SetStateAction<Record<string, number>>>;
   setSocket: (next: Socket | undefined) => void;
+  setRoomOrganization?: (organization: RoomOrganization | undefined) => void;
 };
 
 export type HomeSocketContext = InitSocketArgs & {
@@ -38,9 +40,11 @@ export type HomeSocketContext = InitSocketArgs & {
   session: {
     forcedRoomPayloads: Set<string>;
     preferredRoomFromPrefs: string;
+    organization?: RoomOrganization;
+    disposed?: boolean;
   };
   refreshDisplayedUserLists: () => void;
-  reconcileCurrentRoomWithResolvedName: (source: string) => void;
+  reconcileRoomsWithResolvedNames: (source: string) => void;
   applyPresence: (
     loggedInUsers: unknown,
     activeUsers: unknown,
@@ -56,6 +60,24 @@ export type RegisterListener = (
 const toUsernames = (users: string[]) =>
   users.map((user) => getUsernameByUserId(user) || user);
 
+export const reconcileRoomKeys = <T,>(
+  previous: Record<string, T>,
+  merge: (existing: T, incoming: T) => T,
+): Record<string, T> => {
+  const updated = { ...previous };
+  let changed = false;
+  for (const [room, value] of Object.entries(previous)) {
+    const resolved = getRoomNameByRoomId(room);
+    if (!resolved || resolved === room) continue;
+    updated[resolved] = Object.prototype.hasOwnProperty.call(updated, resolved)
+      ? merge(updated[resolved], value)
+      : value;
+    delete updated[room];
+    changed = true;
+  }
+  return changed ? updated : previous;
+};
+
 export const createHomeSocketContext = (
   args: InitSocketArgs,
   socket: Socket,
@@ -64,37 +86,33 @@ export const createHomeSocketContext = (
     getCurrentRoom,
     setChatValues,
     setCurrentRoom,
+    setRoomNotifications,
+    setLeftRooms,
+    setHiddenDmUnreadBaseline,
+    setRoomMembers,
     setUserList,
     setLoggedInUsers,
     setActiveUsers,
   } = args;
 
-  // When a room name gets decrypted, migrate state keyed by the opaque wire ID
-  // to the resolved name so the visible pane and incoming messages agree.
-  const reconcileCurrentRoomWithResolvedName = (source: string) => {
+  const reconcileRoomsWithResolvedNames = (source: string) => {
     const currentRoom = getCurrentRoom();
     const resolvedCurrentRoom = getRoomNameByRoomId(currentRoom) || currentRoom;
-    if (resolvedCurrentRoom === currentRoom) {
-      return;
-    }
-    console.log(
-      `[Socket] Re-resolving currentRoom after ${source} resolved a room name:`,
-      { from: currentRoom, to: resolvedCurrentRoom },
-    );
-    setChatValues((prev) => {
-      if (!prev[currentRoom]) {
-        return prev;
-      }
-      const updated = { ...prev };
-      const staleMessages = updated[currentRoom];
-      delete updated[currentRoom];
-      updated[resolvedCurrentRoom] = appendMissingByIdentity(
-        updated[resolvedCurrentRoom] || [],
-        staleMessages,
-      );
-      return updated;
+    setChatValues((prev) => reconcileRoomKeys(prev, appendMissingByIdentity));
+    setRoomNotifications((prev) => reconcileRoomKeys(prev, Math.max));
+    setHiddenDmUnreadBaseline((prev) => reconcileRoomKeys(prev, Math.max));
+    setRoomMembers((prev) => reconcileRoomKeys(prev, (a, b) => new Set([...a, ...b])));
+    setLeftRooms((prev) => {
+      const next = new Set(Array.from(prev, (room) => getRoomNameByRoomId(room) || room));
+      return next.size === prev.size && Array.from(prev).every((room) => next.has(room)) ? prev : next;
     });
-    setCurrentRoom(resolvedCurrentRoom);
+    if (resolvedCurrentRoom !== currentRoom) {
+      console.log(
+        `[Socket] Re-resolving currentRoom after ${source} resolved a room name:`,
+        { from: currentRoom, to: resolvedCurrentRoom },
+      );
+      setCurrentRoom(resolvedCurrentRoom);
+    }
   };
 
   const refreshDisplayedUserLists = () => {
@@ -122,7 +140,7 @@ export const createHomeSocketContext = (
     socket,
     session: { forcedRoomPayloads: new Set(), preferredRoomFromPrefs: '' },
     refreshDisplayedUserLists,
-    reconcileCurrentRoomWithResolvedName,
+    reconcileRoomsWithResolvedNames,
     applyPresence,
   };
 };

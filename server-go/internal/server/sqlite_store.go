@@ -38,6 +38,18 @@ CREATE TABLE IF NOT EXISTS rooms (
 	updated_at INTEGER NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS deleted_rooms (
+	room_id TEXT NOT NULL PRIMARY KEY,
+	room_key TEXT NOT NULL UNIQUE
+);
+
+CREATE TRIGGER IF NOT EXISTS prevent_deleted_room_recreation
+BEFORE INSERT ON rooms
+WHEN EXISTS (SELECT 1 FROM deleted_rooms WHERE room_id = NEW.room_id OR room_key = NEW.room_key)
+BEGIN
+	SELECT RAISE(ABORT, 'room was deleted');
+END;
+
 CREATE TABLE IF NOT EXISTS messages (
 	message_id TEXT NOT NULL PRIMARY KEY,
 	room_id TEXT NOT NULL,
@@ -229,6 +241,9 @@ func (s *SQLiteStore) init() error {
 		return err
 	}
 	if err := s.migrateAddRoomCreatedAtAndInvitedBy(); err != nil {
+		return err
+	}
+	if err := s.migrateRoomOrganization(); err != nil {
 		return err
 	}
 	if _, err := s.db.Exec(usernameSchema); err != nil {
@@ -586,17 +601,24 @@ func (s *SQLiteStore) SaveMessage(message Message, metadata MessagePersistenceMe
 	`, message.UserID, message.Username, nullableText(metadata.UserPublicKey), metadata.UserPublicKeyUpdatedAt, nullableText(metadata.UsernameCiphertext), metadata.UserDirectoryUpdatedAt, nowUnix, nowUnix); err != nil {
 		return fmt.Errorf("ensure incremental message user: %w", err)
 	}
+	existingRoom, err := roomExistsForCategory(tx, message.RoomID)
+	if err != nil {
+		return err
+	}
 	if _, err := tx.Exec(`
 		INSERT INTO rooms (room_id, room_key, room_name_hash, room_name_ciphertext, directory_updated_at, room_order, created_at, updated_at)
 		VALUES (?, ?, ?, ?, ?, 0, ?, ?)
 		ON CONFLICT(room_id) DO UPDATE SET
 			room_key = excluded.room_key,
-			room_name_hash = COALESCE(excluded.room_name_hash, rooms.room_name_hash),
-			room_name_ciphertext = COALESCE(excluded.room_name_ciphertext, rooms.room_name_ciphertext),
+			room_name_hash = CASE WHEN excluded.directory_updated_at >= rooms.directory_updated_at THEN COALESCE(excluded.room_name_hash, rooms.room_name_hash) ELSE rooms.room_name_hash END,
+			room_name_ciphertext = CASE WHEN excluded.directory_updated_at >= rooms.directory_updated_at THEN COALESCE(excluded.room_name_ciphertext, rooms.room_name_ciphertext) ELSE rooms.room_name_ciphertext END,
 			directory_updated_at = MAX(rooms.directory_updated_at, excluded.directory_updated_at),
 			updated_at = excluded.updated_at
 	`, message.RoomID, roomKey, nullableText(metadata.RoomNameHash), nullableText(metadata.RoomNameCiphertext), metadata.RoomDirectoryUpdatedAt, nowUnix, nowUnix); err != nil {
 		return fmt.Errorf("ensure incremental message room: %w", err)
+	}
+	if err := assignDefaultCategory(tx, message.RoomID, roomKey, !existingRoom); err != nil {
+		return err
 	}
 
 	encryptedForJSON, err := marshalJSON(message.EncryptedFor)
@@ -660,6 +682,45 @@ func (s *SQLiteStore) SaveWithIdentity(
 	usernameCiphertexts map[string]string,
 	userDirectoryUpdatedAt map[string]int64,
 	roomDirectoryUpdatedAt map[string]int64,
+) error {
+	return s.saveWithIdentity(messages, rooms, users, userPubKeys, userPubKeysUpdatedAt, userIDs, roomIDs, roomNameHashes, roomNameCiphertexts, usernameCiphertexts, userDirectoryUpdatedAt, roomDirectoryUpdatedAt, "")
+}
+
+func (s *SQLiteStore) SaveWithIdentityAfterRoomRemoval(
+	messages Messages,
+	rooms []string,
+	users map[string]string,
+	userPubKeys map[string]string,
+	userPubKeysUpdatedAt map[string]int64,
+	userIDs map[string]string,
+	roomIDs map[string]string,
+	roomNameHashes map[string]string,
+	roomNameCiphertexts map[string]string,
+	usernameCiphertexts map[string]string,
+	userDirectoryUpdatedAt map[string]int64,
+	roomDirectoryUpdatedAt map[string]int64,
+	removedRoomID string,
+) error {
+	if strings.TrimSpace(removedRoomID) == "" {
+		return fmt.Errorf("save after room removal: missing room identity")
+	}
+	return s.saveWithIdentity(messages, rooms, users, userPubKeys, userPubKeysUpdatedAt, userIDs, roomIDs, roomNameHashes, roomNameCiphertexts, usernameCiphertexts, userDirectoryUpdatedAt, roomDirectoryUpdatedAt, removedRoomID)
+}
+
+func (s *SQLiteStore) saveWithIdentity(
+	messages Messages,
+	rooms []string,
+	users map[string]string,
+	userPubKeys map[string]string,
+	userPubKeysUpdatedAt map[string]int64,
+	userIDs map[string]string,
+	roomIDs map[string]string,
+	roomNameHashes map[string]string,
+	roomNameCiphertexts map[string]string,
+	usernameCiphertexts map[string]string,
+	userDirectoryUpdatedAt map[string]int64,
+	roomDirectoryUpdatedAt map[string]int64,
+	removedRoomID string,
 ) (returnErr error) {
 	start := time.Now()
 	s.metrics.saveCalls.Add(1)
@@ -811,6 +872,10 @@ func (s *SQLiteStore) SaveWithIdentity(
 			}
 		}
 
+		existingRoom, err := roomExistsForCategory(tx, roomID)
+		if err != nil {
+			return err
+		}
 		if _, err := tx.Exec(`
 			INSERT INTO rooms (
 				room_id,
@@ -825,13 +890,16 @@ func (s *SQLiteStore) SaveWithIdentity(
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT(room_id) DO UPDATE SET
 				room_key = excluded.room_key,
-				room_name_hash = excluded.room_name_hash,
-				room_name_ciphertext = excluded.room_name_ciphertext,
-				directory_updated_at = excluded.directory_updated_at,
+				room_name_hash = CASE WHEN excluded.directory_updated_at >= rooms.directory_updated_at THEN excluded.room_name_hash ELSE rooms.room_name_hash END,
+				room_name_ciphertext = CASE WHEN excluded.directory_updated_at >= rooms.directory_updated_at THEN excluded.room_name_ciphertext ELSE rooms.room_name_ciphertext END,
+				directory_updated_at = MAX(rooms.directory_updated_at, excluded.directory_updated_at),
 				room_order = excluded.room_order,
 				updated_at = excluded.updated_at
 		`, roomID, roomName, nullableText(roomHash), nullableText(roomNameCiphertexts[roomID]), roomDirectoryUpdatedAt[roomID], roomOrder[roomName], nowUnix, nowUnix); err != nil {
 			return fmt.Errorf("upsert room %s: %w", roomName, err)
+		}
+		if err := assignDefaultCategory(tx, roomID, roomName, !existingRoom); err != nil {
+			return err
 		}
 
 		if _, err := tx.Exec(`INSERT OR IGNORE INTO current_room_ids (id) VALUES (?)`, roomID); err != nil {
@@ -1093,8 +1161,40 @@ func (s *SQLiteStore) SaveWithIdentity(
 		}
 	}
 
+	var omittedRooms int
+	if err := tx.QueryRow(`
+		SELECT COUNT(*) FROM room_category_assignments
+		WHERE room_id NOT IN (SELECT id FROM current_room_ids) AND room_id <> ?
+	`, removedRoomID).Scan(&omittedRooms); err != nil {
+		return fmt.Errorf("check omitted category rooms: %w", err)
+	}
+	if omittedRooms != 0 {
+		return fmt.Errorf("refusing stale room snapshot: %d categorized rooms are missing", omittedRooms)
+	}
+	if removedRoomID != "" {
+		var stillPresent bool
+		if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM current_room_ids WHERE id = ?)`, removedRoomID).Scan(&stillPresent); err != nil {
+			return fmt.Errorf("check removed room identity: %w", err)
+		}
+		if stillPresent {
+			return fmt.Errorf("removed room %q is still present in snapshot", removedRoomID)
+		}
+	}
 	if _, err := tx.Exec(`DELETE FROM messages WHERE message_id NOT IN (SELECT id FROM current_message_ids)`); err != nil {
 		return fmt.Errorf("prune stale message rows: %w", err)
+	}
+	removedAssignments, err := tx.Exec(`DELETE FROM room_category_assignments WHERE room_id NOT IN (SELECT id FROM current_room_ids)`)
+	if err != nil {
+		return fmt.Errorf("prune stale category assignments: %w", err)
+	}
+	removedCount, err := removedAssignments.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("count pruned category assignments: %w", err)
+	}
+	if removedCount > 0 {
+		if _, err := tx.Exec(`UPDATE room_organization SET revision = revision + 1 WHERE id = 1`); err != nil {
+			return fmt.Errorf("advance room organization revision: %w", err)
+		}
 	}
 	if _, err := tx.Exec(`DELETE FROM rooms WHERE room_id NOT IN (SELECT id FROM current_room_ids)`); err != nil {
 		return fmt.Errorf("prune stale room rows: %w", err)

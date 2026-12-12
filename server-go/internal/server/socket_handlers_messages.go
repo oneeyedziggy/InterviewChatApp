@@ -238,8 +238,15 @@ func (cs *ChatServer) handleClientMessage(socket wsrt.ServerSocket, data interfa
 		// Get logged-in and active user lists
 		loggedInUsers, activeUsers := cs.getUserLists()
 
+		cs.mu.RLock()
+		joinedAt := cs.userJoinedAt[actorUserID]
+		cs.mu.RUnlock()
+		visibleMessages := make(Messages)
+		for _, visibleRoom := range roomsCopy {
+			visibleMessages[visibleRoom] = filterMessagesForJoinTime(messagesCopy[visibleRoom], actorUserID, joinedAt)
+		}
 		initialData := map[string]interface{}{
-			"messages":               messagesCopy,
+			"messages":               visibleMessages,
 			"rooms":                  roomsCopy,
 			"loggedInUsers":          loggedInUsers,
 			"activeUsers":            activeUsers,
@@ -266,17 +273,15 @@ func (cs *ChatServer) handleClientMessage(socket wsrt.ServerSocket, data interfa
 		response["rooms"] = roomNames
 		response["roomNameCiphertexts"] = cs.roomNameCiphertextsForRooms(roomNames)
 		response["roomDirectoryUpdatedAt"] = cs.roomDirectoryUpdatedAtForRooms(roomNames)
-		cs.sendToUserIDs(defaultNsp, []string{userAID, userBID}, EventServerMessage, response)
-		// Ensure the sender always gets immediate local echo even if user-id routing mismatches.
-		cs.emitSocketSigned(socket, EventServerMessage, response)
+		cs.emitVisibleMessage(socket, defaultNsp, EventServerMessage, room, actorUserID, newMessage, response)
 		log.Printf("[%s] ✓ Sent DM message only to participants: %s, %s", socketIDStr, userAID, userBID)
 	} else {
-		// Broadcast to all clients (excluding sender)
-		cs.emitBroadcastSigned(socket.Broadcast(), EventServerMessage, response)
-		log.Printf("[%s] ✓ Broadcasted to all other clients", socketIDStr)
-
-		// Also emit directly to sender so they see their own messages
-		cs.emitSocketSigned(socket, EventServerMessage, response)
+		if len(newMessage.VisibleTo) == 0 {
+			cs.emitBroadcastSigned(socket.Broadcast(), EventServerMessage, response)
+			cs.emitSocketSigned(socket, EventServerMessage, response)
+		} else {
+			cs.emitVisibleMessage(socket, defaultNsp, EventServerMessage, room, actorUserID, newMessage, response)
+		}
 	}
 	log.Printf("[%s] ✓ Emitted message update, CLIENT_MESSAGE handler complete", socketIDStr)
 
@@ -342,6 +347,12 @@ func (cs *ChatServer) handleVoteMessage(socket wsrt.ServerSocket, data interface
 	}
 
 	targetMessage := &messages[targetIndex]
+	if !isRoomVisibleToUser(cs.messages, room, actorUserID) ||
+		(len(targetMessage.VisibleTo) > 0 && !contains(targetMessage.VisibleTo, actorUserID)) {
+		cs.mu.Unlock()
+		emitActionResult(socket, "vote", false, "not_allowed", "Message unavailable")
+		return
+	}
 
 	// Initialize vote fields if needed
 	if targetMessage.UserVotes == nil {
@@ -406,8 +417,7 @@ func (cs *ChatServer) handleVoteMessage(socket wsrt.ServerSocket, data interface
 	}
 	cs.attachIdentityDirectories(response)
 
-	// Broadcast to all clients
-	cs.emitNamespaceSigned(defaultNsp, EventServerVoteUpdate, response)
+	cs.emitVisibleMessage(socket, defaultNsp, EventServerVoteUpdate, room, actorUserID, *targetMessage, response)
 	log.Printf("[%s] ✓ Broadcasted vote update", socketIDStr)
 
 }
@@ -545,8 +555,7 @@ func (cs *ChatServer) handleEditMessage(socket wsrt.ServerSocket, data interface
 	}
 	cs.attachIdentityDirectories(response)
 
-	// Broadcast to all clients
-	cs.emitNamespaceSigned(defaultNsp, EventServerMessage, response)
+	cs.emitVisibleMessage(socket, defaultNsp, EventServerMessage, room, actorUserID, *targetMessage, response)
 	log.Printf("[%s] ✓ Broadcasted message edit update", socketIDStr)
 	cs.broadcastUserListUpdate()
 	emitActionResult(socket, "edit", true, "ok", "Message updated")
@@ -636,7 +645,6 @@ func (cs *ChatServer) handleDeleteMessage(socket wsrt.ServerSocket, data interfa
 	targetMessage.EncryptedFor = nil
 	targetMessage.Versions = nil
 	targetMessage.CurrentVersion = nil
-	targetMessage.VisibleTo = nil
 	targetMessage.VoteTotal = nil
 	targetMessage.UserVotes = nil
 	targetMessage.Edited = false
@@ -659,7 +667,7 @@ func (cs *ChatServer) handleDeleteMessage(socket wsrt.ServerSocket, data interfa
 	response := map[string]interface{}{
 		"messages": map[string][]Message{room: {updatedMessage}},
 	}
-	cs.emitNamespaceSigned(defaultNsp, EventServerMessage, response)
+	cs.emitVisibleMessage(socket, defaultNsp, EventServerMessage, room, actorUserID, updatedMessage, response)
 	cs.broadcastUserListUpdate()
 	emitActionResult(socket, "delete", true, "ok", "Message deleted")
 	log.Printf("[%s] ✓ Broadcasted message delete update", socketIDStr)

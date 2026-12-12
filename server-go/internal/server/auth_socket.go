@@ -23,6 +23,22 @@ type authenticatedSocket struct {
 
 const authOperationResultEvent = "authOperationResult"
 
+type socketDeliveryIdentity struct {
+	userID  string
+	session string
+}
+
+func (cs *ChatServer) authorizeSocketBroadcast(socketID wsrt.SocketID) bool {
+	cs.mu.RLock()
+	identity, ok := cs.deliverySockets[string(socketID)]
+	cs.mu.RUnlock()
+	if !ok {
+		return false
+	}
+	userID, _, valid := cs.lookupAuthSession(identity.session, false)
+	return valid && userID == identity.userID
+}
+
 func (socket *authenticatedSocket) Emit(event string, values ...any) {
 	socket.captureMu.Lock()
 	if socket.result != nil && len(values) == 1 && event == EventServerActionResult {
@@ -55,10 +71,10 @@ func (socket *authenticatedSocket) Emit(event string, values ...any) {
 		}
 	}
 	socket.captureMu.Unlock()
-	// MLS-only: sign action result fields as well as the separate operation outcome.
+	// Sign these action result fields as well as the separate operation outcome.
 	if event == EventServerActionResult && len(values) == 1 {
 		if payload, ok := values[0].(map[string]interface{}); ok {
-			if action, ok := payload["action"].(string); ok && strings.HasPrefix(action, "clientMls") {
+			if action, ok := payload["action"].(string); ok && (action == "newRoom" || strings.HasPrefix(action, "clientMls") || strings.HasPrefix(action, "clientCategory")) {
 				socket.server.emitSocketSigned(socket.ServerSocket, event, payload)
 				return
 			}
@@ -99,6 +115,12 @@ func (socket *authenticatedSocket) OnEvent(event string, handler any) {
 			socket.operationResult(request, authOperationResult{Code: "unauthorized", Message: "Invalid, expired, or replayed signed request"})
 			return
 		}
+		socket.server.mu.Lock()
+		if socket.server.deliverySockets == nil {
+			socket.server.deliverySockets = make(map[string]socketDeliveryIdentity)
+		}
+		socket.server.deliverySockets[string(socket.ID())] = socketDeliveryIdentity{userID: claims.UserID, session: request.Session}
+		socket.server.mu.Unlock()
 		var payload map[string]interface{}
 		if json.Unmarshal([]byte(request.Payload), &payload) != nil || payload == nil {
 			return

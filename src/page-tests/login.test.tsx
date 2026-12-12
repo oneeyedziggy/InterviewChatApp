@@ -82,6 +82,20 @@ describe('login account identity', () => {
 
   afterEach(() => vi.restoreAllMocks());
 
+  it('shows the username limit and blocks account creation before key generation', async () => {
+    render(<LoginPage />);
+    fireEvent.change(screen.getByLabelText('username:'), { target: { value: '😀'.repeat(101) } });
+    fireEvent.change(screen.getByLabelText('password:'), { target: { value: 'StrongPassword123!' } });
+    fireEvent.change(screen.getByLabelText('confirm password:'), { target: { value: 'StrongPassword123!' } });
+    await waitFor(() => expect(screen.getByText('Username must be at most 100 characters.')).toBeVisible());
+    const submit = screen.getByRole('button', { name: 'Login / Create User' });
+    expect(submit).toBeDisabled();
+    fireEvent.submit(submit.closest('form')!);
+    expect(generateKeyPair).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('username:'), { target: { value: '😀'.repeat(100) } });
+    await waitFor(() => expect(submit).toBeEnabled());
+  });
+
   it('creates and stores a new account ID with no local data or identity mapping', async () => {
     await submitCredentials();
     await waitFor(() =>
@@ -183,7 +197,7 @@ describe('login account identity', () => {
     expect(fetchUsernameNamespace).toHaveBeenCalledWith('srv');
     await waitFor(() =>
       expect(signDetachedText).toHaveBeenCalledWith(
-        expect.stringContaining('username-register:v1'),
+        expect.stringContaining('username-register:v2'),
         'private-key',
       ),
     );

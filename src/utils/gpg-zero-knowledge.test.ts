@@ -9,6 +9,7 @@ import {
   decryptMessageForUser,
   encryptForAllUsers,
   encryptSharedAccountPackageForRecipient,
+  updateEncryptedDirectoryEntry,
 } from './gpg';
 import {
   decryptPrivateKeyWithPassword,
@@ -169,6 +170,38 @@ describe('two independent users', () => {
     await expect(
       decryptMessageForUser(refreshed, keys.bob.privateKey),
     ).resolves.toBe('Alice private username');
+  });
+
+  it('preserves existing recipients when refreshing and renaming an encrypted directory entry', async () => {
+    const initial = await encryptForAllUsers('Team', { bob: keys.bob.publicKey }, keys.alice.publicKey);
+    await expect(decryptMessageForUser(initial, keys.server.privateKey, { suppressErrorLog: true })).rejects.toThrow();
+    const refreshed = await updateEncryptedDirectoryEntry(initial, keys.alice.privateKey, {
+      alice: keys.alice.publicKey,
+      newcomer: keys.server.publicKey,
+    });
+    for (const user of ['alice', 'bob', 'server'] as const) {
+      await expect(decryptMessageForUser(refreshed, keys[user].privateKey)).resolves.toBe('Team');
+    }
+    expect(await updateEncryptedDirectoryEntry(refreshed, keys.alice.privateKey, {
+      alice: keys.alice.publicKey, newcomer: keys.server.publicKey,
+    })).toBe(refreshed);
+
+    const renamed = await updateEncryptedDirectoryEntry(refreshed, keys.alice.privateKey, {}, 'Renamed');
+    for (const user of ['alice', 'bob', 'server'] as const) {
+      await expect(decryptMessageForUser(renamed, keys[user].privateKey)).resolves.toBe('Renamed');
+    }
+    expect(renamed).not.toContain('Renamed');
+  }, 30000);
+
+  it('rejects tampered directory ciphertext instead of refreshing it', async () => {
+    const initial = await encryptForAllUsers('Team', {}, keys.alice.publicKey);
+    const envelope = JSON.parse(initial);
+    const ciphertext = Buffer.from(envelope.ciphertext, 'base64');
+    ciphertext[0] ^= 1;
+    envelope.ciphertext = ciphertext.toString('base64');
+    await expect(updateEncryptedDirectoryEntry(
+      JSON.stringify(envelope), keys.alice.privateKey, { bob: keys.bob.publicKey },
+    )).rejects.toThrow();
   });
 
   it('rejects a modified authenticated body for either recipient', async () => {

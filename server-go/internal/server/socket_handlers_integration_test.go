@@ -355,6 +355,7 @@ func TestSocketHandlersIntegrationNewRoom(t *testing.T) {
 	updatedAt := time.Now().UTC().UnixMilli()
 	payload := map[string]interface{}{
 		"roomNameCiphertext":     "cipher-room-alpha",
+		"nameLength":            5,
 		"roomNameHash":           roomHash,
 		"roomDirectoryUpdatedAt": updatedAt,
 	}
@@ -364,6 +365,7 @@ func TestSocketHandlersIntegrationNewRoom(t *testing.T) {
 		payload,
 		map[string]string{
 			"roomNameCiphertext":     payload["roomNameCiphertext"].(string),
+			"nameLength":            "5",
 			"roomNameHash":           roomHash,
 			"roomDirectoryUpdatedAt": fmt.Sprintf("%d", updatedAt),
 		},
@@ -414,6 +416,7 @@ func TestNewRoomRollsBackWhenDisplayBindingFails(t *testing.T) {
 	digest := strings.Repeat("a", 64)
 	payload := map[string]interface{}{
 		"roomNameCiphertext":     "cipher-room-with-unapproved-display",
+		"nameLength":            12,
 		"roomNameHash":           roomHash,
 		"roomDirectoryUpdatedAt": updatedAt,
 		"moduleId":               "calendar@1",
@@ -422,6 +425,7 @@ func TestNewRoomRollsBackWhenDisplayBindingFails(t *testing.T) {
 	}
 	signedPayload := signer.signMutationPayload(t, EventClientNewRoom, payload, map[string]string{
 		"roomNameCiphertext":     payload["roomNameCiphertext"].(string),
+		"nameLength":            "12",
 		"roomNameHash":           roomHash,
 		"roomDirectoryUpdatedAt": fmt.Sprintf("%d", updatedAt),
 		"moduleId":               "calendar@1",

@@ -11,7 +11,10 @@ const usersPanel = (page: Page) =>
   });
 const roomsPanel = (page: Page) =>
   page.getByRole('complementary', { name: 'Rooms panel', exact: true });
-const thread = (page: Page) => page.frameLocator('iframe[title="Text display plugin"]').locator('.app-message-thread-card');
+const thread = (page: Page) =>
+  page
+    .frameLocator('iframe[title="Text display plugin"]')
+    .locator('.app-message-thread-card');
 const roomButton = (page: Page, name: string) =>
   roomsPanel(page).getByRole('button', {
     name: new RegExp(
@@ -236,29 +239,33 @@ test('independent users see plaintext room and canonical DM names, authors, and 
       `${isolatedServer.url}/login/?server=default`,
       aliceName,
     );
+    await expect.poll(() => aliceReceived.some(
+      (frame) => frame.event === 'serverNewRoom' && frame.payload?.rooms?.length > 0,
+    )).toBe(true);
     const roomsBeforeCreation = new Set(
       aliceReceived.flatMap((frame) => frame.payload?.rooms || []),
     );
     const beforeCreation = aliceReceived.length;
-    await roomsPanel(alicePage).getByLabel('New Room Name:').fill(roomName);
-    await roomsPanel(alicePage).getByLabel('New Room Name:').press('Enter');
+    await roomsPanel(alicePage).getByRole('button', { name: 'Create room in Rooms' }).click();
+    const roomDialog = alicePage.getByRole('dialog', { name: 'Create room' });
+    await roomDialog.getByLabel('Room name').fill(roomName);
+    await roomDialog.getByRole('button', { name: 'Create room', exact: true }).click();
     await selectRoom(alicePage, roomName);
-    await expect
-      .poll(() =>
-        aliceReceived
-          .slice(beforeCreation)
-          .some((frame) => frame.event === 'serverNewRoom'),
-      )
-      .toBe(true);
-    const createdRooms = (
-      aliceReceived
-        .slice(beforeCreation)
-        .find((frame) => frame.event === 'serverNewRoom')!.payload!
-        .rooms as string[]
-    ).filter((room) => !roomsBeforeCreation.has(room));
+    const newRooms = () => aliceReceived
+      .slice(beforeCreation)
+      .filter((frame) => frame.event === 'serverNewRoom')
+      .flatMap((frame) => (frame.payload?.rooms as string[] | undefined) ?? [])
+      .filter((room) => !roomsBeforeCreation.has(room));
+    await expect.poll(() => new Set(newRooms()).size).toBe(1);
+    const createdRooms = [...new Set(newRooms())];
     expect(createdRooms).toHaveLength(1);
     const authoritativeRoomId = createdRooms[0];
     expect(authoritativeRoomId).toMatch(/^[0-9a-f-]{36}$/i);
+    await roomsPanel(alicePage).getByRole('button', { name: 'Add category' }).click();
+    const categoryDialog = alicePage.getByRole('dialog', { name: 'Create category' });
+    await categoryDialog.getByLabel('Category name').fill('Shared projects');
+    await categoryDialog.getByRole('button', { name: 'Create category' }).click();
+    await expect(categoryDialog).toHaveCount(0);
     await alicePage
       .getByRole('button', { name: 'Create invite', exact: true })
       .click();
@@ -294,6 +301,20 @@ test('independent users see plaintext room and canonical DM names, authors, and 
         ),
       )
       .toBe(true);
+    await expect(roomsPanel(bobPage).getByRole('button', { name: /^Shared projects/ })).toBeVisible();
+    for (const page of [alicePage, bobPage]) {
+      await expect(roomsPanel(page).getByRole('button', { name: 'Reorder category Rooms' }))
+        .toHaveAttribute('aria-disabled', 'false');
+      await expect(roomsPanel(page).getByRole('button', { name: 'Reorder category Shared projects' }))
+        .toHaveAttribute('aria-disabled', 'false');
+    }
+    await roomsPanel(alicePage).getByRole('button', { name: `Reorder room ${roomName}` }).press('ArrowRight');
+    for (const page of [alicePage, bobPage]) {
+      const section = roomsPanel(page).getByRole('button', { name: /^Shared projects/ }).locator('..').locator('..');
+      await expect(section.getByRole('button', { name: new RegExp(`^#?${roomName}`) })).toBeVisible();
+    }
+    await roomsPanel(alicePage).getByRole('group', { name: 'Order' }).getByRole('radio', { name: 'Alphabetical' }).check();
+    await expect(roomsPanel(bobPage).getByRole('group', { name: 'Order' }).getByRole('radio', { name: 'Default' })).toBeChecked();
     const beforeSelection = bobReceived.length;
     await selectRoom(bobPage, roomName);
     await expect
@@ -346,7 +367,8 @@ test('independent users see plaintext room and canonical DM names, authors, and 
       const diagramErrors: string[] = [];
       diagrams.on('pageerror', (error) => diagramErrors.push(error.message));
       try {
-        await expect(diagrams).toHaveURL(`${isolatedServer.url}/diagrams/`);
+        await expect(diagrams).toHaveURL(url =>
+          url.origin === isolatedServer.url && url.pathname.replace(/\/$/, '') === '/diagrams');
         await expect(
           diagrams.getByRole('heading', { name: 'Diagrams', exact: true }),
         ).toBeVisible();
@@ -384,7 +406,8 @@ test('independent users see plaintext room and canonical DM names, authors, and 
               exact: true,
             })
             .click();
-          await expect(diagrams).toHaveURL(`${isolatedServer.url}/diagrams/`);
+          await expect(diagrams).toHaveURL(url =>
+            url.origin === isolatedServer.url && url.pathname.replace(/\/$/, '') === '/diagrams');
         }
         expect(diagramErrors).toEqual([]);
       } finally {
@@ -457,11 +480,15 @@ test('independent users see plaintext room and canonical DM names, authors, and 
       await reloadAndUnlock(alicePage, aliceName);
       await reloadAndUnlock(bobPage, bobName);
     });
+    await expect(roomsPanel(alicePage).getByRole('group', { name: 'Order' }).getByRole('radio', { name: 'Alphabetical' })).toBeChecked();
+    await expect(roomsPanel(bobPage).getByRole('group', { name: 'Order' }).getByRole('radio', { name: 'Default' })).toBeChecked();
     for (const [page, peer] of [
       [alicePage, bobName],
       [bobPage, aliceName],
     ] as const) {
       await assertPeer(page, peer);
+      const section = roomsPanel(page).getByRole('button', { name: /^Shared projects/ }).locator('..').locator('..');
+      await expect(section.getByRole('button', { name: new RegExp(`^#?${roomName}`) })).toBeVisible();
       await selectRoom(page, roomName);
       await assertMessage(page, aliceRoomBody, aliceName);
       await assertMessage(page, bobRoomBody, bobName);

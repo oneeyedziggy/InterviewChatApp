@@ -6,6 +6,57 @@ Since then I've picked it back up and done some fairly heavy refactors and featu
 
 Historical planning documents are archived in `docs/archive/`.
 
+## Room categories
+
+The Categories heading's plus button creates a shared category. The panel
+groups regular rooms into shared categories; direct messages
+remain separate. Any authenticated member can create categories, create a room
+using the plus button in its category header, and move rooms between categories.
+Use category headers to rename, delete, or reorder categories; deleting a
+nonempty category moves its rooms to a chosen destination without deleting
+their messages. Drag handles or arrow keys change the shared order when the
+personal sort is set to Default. Drag a room to another category to move it.
+To restore a hidden room, use its category's actions menu to show hidden rooms,
+then select Show beside the room.
+
+Choose category order above the list and room order from the Order by flyout
+in each section's actions menu. Default follows shared ordering, Activity sorts
+by activity, and Alphabetical uses Unicode-aware collation. Sort modes and collapsed sections are personal, encrypted
+preferences for the current server and account on this browser. Custom
+category labels are encrypted. The initial default category is displayed as
+Rooms until renamed.
+
+Regular rooms have an actions menu to rename or delete them. Every authenticated
+member initially has room-management permission; server roles remain deferred.
+Renaming preserves room identity and history. Confirmed deletion removes the room
+and its history for everyone; this is separate from personally hiding a room.
+Direct messages do not offer these shared actions.
+
+Room creation and room/category renames validate duplicate names as you type,
+using the same normalized names as their actions. Press Enter in a rename input
+to save. The server independently checks room-name hashes.
+On desktop, the room list has a 256px minimum width; its compact order control
+fits the available panel width without horizontal scrolling as the panel resizes.
+Closing the new-room dialog resets its name, room type, and error state.
+
+Room, category, server, and user names are limited to 100 Unicode code points
+after trimming (usernames are also NFKC-normalized). Creation and rename/change
+forms explain overlong names and disable submission; action helpers check again.
+Existing minimum-length and username-character rules still apply. Invite URLs
+are not server names and are not subject to this limit.
+
+Names remain encrypted, and server labels remain local to the browser. Mutation
+endpoints validate a declared `nameLength` (or `usernameLength` and
+`serverNameLength` for provisioning); authenticated proofs bind these values.
+This rejects missing or out-of-range declarations, but cannot independently
+prove the length of encrypted plaintext or prevent a modified client from lying
+about it. Category duplicate checks likewise use locally decrypted labels.
+Deploy the client and server together: room/category create and rename now
+require signed `nameLength`, username proofs use `username-register:v2` and
+`username-availability:v2`, and provisioning uses `server-create:v3` with both
+declared counts. An empty provisioning label uses the server's generated alias.
+Existing-account login challenges and metadata re-encryption are unchanged.
+
 ## Second Challenge: Real-Time Chat Application
 
 ### Create a real-time chat application with the following features:
@@ -51,6 +102,7 @@ Historical planning documents are archived in `docs/archive/`.
 ### to start
 
 npm install
+npm run build
 cd server-go
 ./start.sh
 
@@ -61,11 +113,15 @@ cd server-go
 - Install client dependencies: `npm install`
   - Windows and WSL can share one checkout. npm installs native packages (esbuild, Rspack, lightningcss, ...) only for the OS running it, so `postinstall` ([scripts/install-cross-platform-native.mjs](scripts/install-cross-platform-native.mjs)) restores the Windows and Linux x64 variants at the lockfile versions, verified against lockfile integrity. It runs only inside WSL or on Windows with WSL installed; set `CROSS_PLATFORM_NATIVE=0` to skip it.
 - Client HMR: `npm run dev:client` or `npm run dev` (Rsbuild, port 3100; API/WebSocket proxy defaults to Go port 3001). Experimental MLS is off; add `-- --mls` to build and allow it.
-- Go hot reload: `npm run dev:server` (pinned Air); normal Go entry: `npm start`. Experimental MLS is off unless started with `-mls` (`npm start -- -mls`) or `MLS_ENABLED=1`. See [MLS status](docs/mls-implementation-status.md#enabling-mls).
-- Rebuild app-owned plugin bundles: `node scripts/build-builtin-plugins.mjs`
+- Go hot reload: `npm run dev:server` (pinned Air); normal Go entry: `npm start`. Experimental MLS is off unless started with `-mls` (`npm start -- -mls`) or `MLS_ENABLED=1`. See [MLS status](docs/planned-phases/%5BDEFERRED%5D%20mls-implementation-status.md#enabling-mls).
+- Rebuild app-owned plugin bundles: `node scripts/build-builtin-plugins.mjs` (updates the generated manifest atomically when its content changes).
 - Build the deployable client + server bundle: `./buildDeployArtifact.sh` (MLS excluded; `MLS_ENABLED=1 ./buildDeployArtifact.sh` includes it and requires the toolchain in `mls-wasm/README.md`)
-- Start the Go server locally from `server-go/` with `./start.sh`
-- Open the app at `http://localhost:3001/`
+- Run `./buildDeployArtifact.sh --help` for options. Builds clear prior deploy
+  outputs and generated MLS assets; `--clean-cache` (`-c`) also clears the
+  project-local Rust and bundler caches listed in the help, without deleting
+  dependencies or global caches.
+- Start the Go server locally from `server-go/` with `./start.sh`. It uses the project `out/` by default, warns if its `index.html` is missing, and detects the build's asset prefix; `OUT_DIR` and `APP_BASE_PATH` can override these settings.
+- Open the app at `http://localhost:3001/` for a root build, or `http://localhost:3001/chatApp/` for the deploy build.
 
 ### Deploy build and publish
 
@@ -100,6 +156,23 @@ verify a fresh crypto-wrapper build and does not change production build require
 
 ### Room Plugins
 
+Above messages, the horizontally scrolling `Plugins:` toolbar lists display
+plugins before other enabled plugins, without wrapping.
+A room's bound display is listed by name even before consent, with a
+`Review room display` action opening the plugin directory. Review and explicitly
+enable it there; creating or entering a Tile World room does not grant consent.
+Approval controls use the app's primary/secondary button styles, announce loading
+and pending operations, and prevent duplicate submissions while busy.
+Rapid movement input is coalesced before simulation while plugin actions are being sent;
+already-generated moves and durable actions retain their ordered delivery.
+Tile World controls are shown beneath its display. Newer Tile World releases assign
+player colors by user identity and restore the account's last sent position after
+a page reload. Positions are encrypted in browser storage per server, account, and
+room; they do not synchronize across browsers or devices.
+In an existing Tile World room, use **Review Tile World update** to approve the
+updated display for your account. The room's pinned protocol and encrypted history
+remain unchanged; other participants must approve the update separately.
+
 Text and Tile World are app-pinned display plugins running in a restricted QuickJS
 WebAssembly VM. The trusted shell owns keys, transport, plugin consent and the composer;
 its passive display iframe never executes uploaded scripts. Plugins bundle/generate
@@ -107,8 +180,8 @@ assets and publish gzip artifacts; browser networking and resource-loading tags 
 not guest capabilities. Links require trusted user activation.
 
 See [developer contract](docs/plugin-developer-spec.md),
-[host requirements](docs/room-module-spec-v1.md) and
-[future WebRTC requirements](docs/webrtc-plugin-spec.md). WebRTC is not implemented.
+[planned iframe isolation](docs/planned-phases/phase-20-plugin-iframe-isolation.md) and
+[future WebRTC requirements](docs/planned-phases/phase-38-webrtc-calls.md). WebRTC is not implemented.
 Uploads default disabled. Operator policy is `MODULE_UPLOADS`, with explicit
 `MODULE_ADMIN_USER_IDS` and optional `MODULE_TRUSTED_PUBLISHERS`; approval does not
 enable code for another user or grant an app-trust badge.
@@ -153,7 +226,7 @@ the browser smoke test covers those paths with real account registration and inv
 
 ### Experimental MLS Setup
 
-See [MLS implementation status](docs/mls-implementation-status.md) for what
+See [MLS implementation status](docs/planned-phases/%5BDEFERRED%5D%20mls-implementation-status.md) for what
 is wired into the app, the MLS-only file inventory, and remaining rollout work.
 
 The application provisions a persistent browser MLS device, publishes its
@@ -276,7 +349,7 @@ MLS in the normal chat UI.
 
 ### Proposed Automerge E2EE State Sync
 
-The [Automerge architecture plan](docs/automerge-plan.md) proposes a
+The [Automerge document engine phase](docs/planned-phases/phase-22-automerge-document-engine.md) proposes a
 client-authoritative synchronization layer for encrypted chat, collaborative
 documents, and calendars. It uses one Automerge document per scope, with
 signed and encrypted operation envelopes. Clients verify authorship and

@@ -81,13 +81,16 @@ const FrameInstance = ({ children, title, onPluginInput, onRequestOpenLink }: Fr
         doc.head.append(style);
         doc.documentElement.className = document.documentElement.className;
         doc.documentElement.style.colorScheme = document.documentElement.style.colorScheme;
+        const theme = document.documentElement.getAttribute('data-theme');
+        if (theme === null) doc.documentElement.removeAttribute('data-theme');
+        else doc.documentElement.setAttribute('data-theme', theme);
       };
       syncStylesRef.current = copyStyles;
       copyStyles();
       observer?.disconnect();
       observer = new MutationObserver(copyStyles);
       observer.observe(document.head, { subtree: true, childList: true, characterData: true });
-      observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style'] });
+      observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style', 'data-theme'] });
       setTarget(root);
     };
     frame.addEventListener('load', mount);
