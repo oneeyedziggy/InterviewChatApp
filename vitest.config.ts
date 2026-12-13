@@ -42,8 +42,6 @@ export default defineConfig({
         'src/components/home/MessageThread.tsx',
         'src/components/home/LayoutPrimitives.tsx',
         'src/server.ts',
-        'src/socket.ts',
-        'src/cache.ts',
       ],
       thresholds: {
         lines: 80,

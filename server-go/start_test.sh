@@ -48,7 +48,7 @@ run_case '<script src="/static/js/index.js"></script>' ''
 run_case '<script src="/chatApp/static/js/index.js"></script>' '/chatApp'
 run_case '<script src="/one/two/static/js/index.js"></script>' '/one/two'
 run_case '<script src="/_next/static/js/index.js"></script>' ''
-run_case '<script src="/chatApp/_next/static/js/index.js"></script>' '/chatApp'
+run_case '<script src="/chatApp/_next/static/js/index.js"></script>' ''
 run_case '<script src="/chatApp/static/js/index.js"></script>' '/override' '/override'
 
 rm -- "$TEST_DIR/out/index.html"

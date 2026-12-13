@@ -159,7 +159,7 @@ cd server-go && lsof -ti:${PORT:-3001} -sTCP:LISTEN | while read pid; do cmd=$(p
 
 ### Manual Steps
 
-1. First, build the Next.js client:
+1. First, build the Rsbuild React client:
 
 ```bash
 cd ..
@@ -233,81 +233,35 @@ PORT=${PORT:-3001} go run .
 
 ## Features
 
-- Serves static files from `.next` directory
-- Socket.IO-compatible WebSocket server
-- `/api/login` endpoint with GPG-based authentication (passwordless)
-- `/api/server-public-key` endpoint to retrieve server's GPG public key
-- In-memory session and user cache
-- Real-time chat messaging
-- Room management
+- Serves the Rsbuild SPA and generated `/static/` assets
+- Serves signed JSON WebSocket mutations at `/ws/`
+- Serves tenant HTTP APIs under `/api/`
+- Persists tenant state and chat history in SQLite
+- Uses GPG-backed account and server signatures
+- Enforces room, direct-message, and signed-mutation authorization
 
 ## Architecture
 
-- **Cache**: In-memory cache with TTL support for sessions (4 hours) and permanent storage for users
-- **Socket.IO**: Uses `googollee/go-socket.io` library for the Socket.IO protocol
-- **GPG Authentication**: Uses `github.com/ProtonMail/gopenpgp/v2` for GPG key generation and challenge-response authentication
-- **File Persistence**: Messages, rooms, users, and user public keys are persisted to `chat-state.json`
-- **Static Serving**: Serves built Next.js files from `.next` directory
+- **HTTP/WebSocket**: `internal/server/http.go` and `internal/server/socket_handlers.go`
+- **Persistence**: Tenant SQLite stores and the server registry
+- **Authentication**: Signed HTTP and WebSocket operations using GPG key material
+- **Static hosting**: `out/` for root builds or the configured `OUT_DIR`, with `APP_BASE_PATH` for prefixed deployments
 
 ## Resetting Server Data
 
-To reset all chat data (users, rooms, messages, and user public keys), use the provided reset script:
+Use the startup script's `--fresh` mode to reset tenant databases and registry
+data safely:
 
 ```bash
 cd server-go
-./reset-data.sh
+./start.sh --fresh
 ```
 
-The script will:
-
-- Show the current state file size
-- Ask for confirmation before deletion
-- Create a timestamped backup of the state file
-- Delete `chat-state.json`
-- Display a summary of what was reset
-
-**What gets reset:**
-
-- ✅ All messages
-- ✅ All rooms (server will recreate default rooms on next start)
-- ✅ All users
-- ✅ All user public keys
-
-**What does NOT get reset:**
-
-- ❌ Server GPG keys (`server-private-key.asc`, `server-public-key.asc`)
-
-To also reset server GPG keys, manually delete:
+Stop any server using the configured port or reset targets first. `--fresh`
+removes the registry and every registered SQLite database, including sidecars,
+but retains server signing keys. To regenerate server signing identities:
 
 ```bash
-rm server-go/server-private-key.asc server-go/server-public-key.asc
+./start.sh --fresh --reset-identity
 ```
 
-**Note**: After resetting, restart the server to start with a clean state. The server will automatically recreate default rooms (`#general` and `#cats`) on startup.
-
-## Differences from Node.js Server
-
-- Uses Go's standard library for HTTP serving
-- In-memory cache implementation instead of `node-cache`
-- UUID generation uses crypto/rand instead of uuid library
-- Socket.IO events are handled through the Go Socket.IO library
-- **Note**: The Go Socket.IO library doesn't queue events like Node.js, so `INITIAL_DATA` is emitted with a small delay (100ms) after connection to ensure client listeners are ready
-
-## Running Multiple Servers Simultaneously
-
-To run multiple servers simultaneously, set different ports:
-
-```bash
-# Terminal 1: Next.js server (default port 3000)
-npm run dev
-
-# Terminal 2: Go server (port 3001)
-cd server-go
-PORT=3001 go run .
-
-# Terminal 3: Express server (port 3002)
-cd server-express
-PORT=3002 npm start
-```
-
-Each server will serve the same client but maintain separate in-memory state.

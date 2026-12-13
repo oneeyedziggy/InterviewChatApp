@@ -99,7 +99,9 @@ func NewHTTPHandler(sm *ServerManager) http.Handler {
 				http.Error(w, "unknown server", http.StatusNotFound)
 				return
 			}
-			if !tenant.ChatServer.authenticateHTTP(w, r) { return }
+			if !tenant.ChatServer.authenticateHTTP(w, r) {
+				return
+			}
 			tenant.ChatServer.serveAuthenticatedHTTP(w, r, fn)
 		}
 	}
@@ -122,16 +124,20 @@ func NewHTTPHandler(sm *ServerManager) http.Handler {
 	}
 	log.Println("Registered /api/server-public-key handler")
 	for _, prefix := range []string{"", basePath} {
-		if prefix=="" && basePath!="" { continue }
-		for _, routePrefix := range []string{prefix} {
-			mux.HandleFunc(routePrefix+"/api/username-availability",tenantHandler(func(cs *ChatServer,w http.ResponseWriter,r *http.Request){cs.handleUsernameAvailability(w,r)}))
-			mux.HandleFunc(routePrefix+"/api/username-claim",tenantHandler(func(cs *ChatServer,w http.ResponseWriter,r *http.Request){cs.handleUsernameClaim(w,r)}))
+		if prefix == "" && basePath != "" {
+			continue
 		}
-		if basePath=="" { break }
+		for _, routePrefix := range []string{prefix} {
+			mux.HandleFunc(routePrefix+"/api/username-availability", tenantHandler(func(cs *ChatServer, w http.ResponseWriter, r *http.Request) { cs.handleUsernameAvailability(w, r) }))
+			mux.HandleFunc(routePrefix+"/api/username-claim", tenantHandler(func(cs *ChatServer, w http.ResponseWriter, r *http.Request) { cs.handleUsernameClaim(w, r) }))
+		}
+		if basePath == "" {
+			break
+		}
 	}
-	if basePath!="" {
-		mux.HandleFunc("/api/username-availability",tenantHandler(func(cs *ChatServer,w http.ResponseWriter,r *http.Request){cs.handleUsernameAvailability(w,r)}))
-		mux.HandleFunc("/api/username-claim",tenantHandler(func(cs *ChatServer,w http.ResponseWriter,r *http.Request){cs.handleUsernameClaim(w,r)}))
+	if basePath != "" {
+		mux.HandleFunc("/api/username-availability", tenantHandler(func(cs *ChatServer, w http.ResponseWriter, r *http.Request) { cs.handleUsernameAvailability(w, r) }))
+		mux.HandleFunc("/api/username-claim", tenantHandler(func(cs *ChatServer, w http.ResponseWriter, r *http.Request) { cs.handleUsernameClaim(w, r) }))
 	}
 
 	mux.HandleFunc("/api/server-status", tenantHandler(func(cs *ChatServer, w http.ResponseWriter, r *http.Request) {
@@ -166,7 +172,7 @@ func NewHTTPHandler(sm *ServerManager) http.Handler {
 		sm.mu.Lock()
 		namespace := sm.capabilities[hashCreationCapability(capability)].UsernameNamespace
 		sm.mu.Unlock()
-		_ = json.NewEncoder(w).Encode(ServerCreationChallengeResponse{Capability: capability, ExpiresAt: expiresAt, ServerPublicKey: serverPublicKey, UsernameNamespace:namespace,UsernamePolicyVersion:1})
+		_ = json.NewEncoder(w).Encode(ServerCreationChallengeResponse{Capability: capability, ExpiresAt: expiresAt, ServerPublicKey: serverPublicKey, UsernameNamespace: namespace, UsernamePolicyVersion: 1})
 	}
 	mux.HandleFunc("/api/server-creation-capability", creationChallengeHandler)
 	if basePath != "" {
@@ -179,21 +185,21 @@ func NewHTTPHandler(sm *ServerManager) http.Handler {
 			return
 		}
 		var request CreateServerRequest
-		r.Body = http.MaxBytesReader(w,r.Body,512*1024)
+		r.Body = http.MaxBytesReader(w, r.Body, 512*1024)
 		if err := json.NewDecoder(r.Body).Decode(&request); err != nil || request.Capability == "" || request.PublicKey == "" || request.Signature == "" || request.UserID == "" || request.UsernameHash == "" || request.UsernameCiphertext == "" || request.UsernamePolicyVersion != 1 {
 			http.Error(w, "invalid creation request", http.StatusBadRequest)
 			return
 		}
 		if !validNameLength(request.UsernameLength) {
-			writeUsernameError(w,400,"invalid_name_length","Username must be between 1 and 100 characters")
+			writeUsernameError(w, 400, "invalid_name_length", "Username must be between 1 and 100 characters")
 			return
 		}
 		if request.ServerNameLength < 0 || request.ServerNameLength > maxNameLength {
-			writeUsernameError(w,400,"invalid_name_length","Server name must be at most 100 characters")
+			writeUsernameError(w, 400, "invalid_name_length", "Server name must be at most 100 characters")
 			return
 		}
-		if !validUsernameClaim(request.UsernameHash,request.UsernameCiphertext,request.UsernamePolicyVersion,true) {
-			writeUsernameError(w,400,"invalid_username_claim","Invalid username claim")
+		if !validUsernameClaim(request.UsernameHash, request.UsernameCiphertext, request.UsernamePolicyVersion, true) {
+			writeUsernameError(w, 400, "invalid_username_claim", "Invalid username claim")
 			return
 		}
 		publicKey, err := crypto.NewKeyFromArmored(request.PublicKey)
@@ -229,7 +235,7 @@ func NewHTTPHandler(sm *ServerManager) http.Handler {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(CreateServerResponse{ServerID: tenant.ID, Alias: tenant.Alias, SessionID: sessionID, ServerPublicKey: capability.TenantPublicKey, UserID: request.UserID,UsernameNamespace:tenant.ChatServer.usernameNamespace,UsernamePolicyVersion:1})
+		_ = json.NewEncoder(w).Encode(CreateServerResponse{ServerID: tenant.ID, Alias: tenant.Alias, SessionID: sessionID, ServerPublicKey: capability.TenantPublicKey, UserID: request.UserID, UsernameNamespace: tenant.ChatServer.usernameNamespace, UsernamePolicyVersion: 1})
 	}
 	mux.HandleFunc("/api/servers", createServerHandler)
 	if basePath != "" {
@@ -355,120 +361,6 @@ func NewHTTPHandler(sm *ServerManager) http.Handler {
 	log.Printf("Serving static export from: %s", outDir)
 	if _, err := os.Stat(outDir); os.IsNotExist(err) {
 		log.Printf("Warning: out directory not found at %s. Please run 'npm run build' first.", outDir)
-	}
-
-	staticDir := outDir + "/_next/static"
-	fileServer := http.FileServer(http.Dir(outDir))
-	mux.Handle("/_next/", http.StripPrefix("/_next/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ext := filepath.Ext(r.URL.Path)
-		var contentType string
-		switch ext {
-		case ".js":
-			contentType = "application/javascript; charset=utf-8"
-		case ".css":
-			contentType = "text/css; charset=utf-8"
-		case ".json":
-			contentType = "application/json; charset=utf-8"
-		case ".map":
-			contentType = "application/json; charset=utf-8"
-		default:
-			contentType = mime.TypeByExtension(ext)
-			if contentType == "" {
-				contentType = "application/octet-stream"
-			}
-		}
-
-		mw := &mimeOverrideWriter{
-			ResponseWriter: w,
-			contentType:    contentType,
-		}
-		fileServer.ServeHTTP(mw, r)
-	})))
-	if basePath != "" {
-		mux.Handle(basePath+"/_next/", http.StripPrefix(basePath+"/_next/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			ext := filepath.Ext(r.URL.Path)
-			var contentType string
-			switch ext {
-			case ".js":
-				contentType = "application/javascript; charset=utf-8"
-			case ".css":
-				contentType = "text/css; charset=utf-8"
-			case ".json":
-				contentType = "application/json; charset=utf-8"
-			case ".map":
-				contentType = "application/json; charset=utf-8"
-			default:
-				contentType = mime.TypeByExtension(ext)
-				if contentType == "" {
-					contentType = "application/octet-stream"
-				}
-			}
-
-			mw := &mimeOverrideWriter{
-				ResponseWriter: w,
-				contentType:    contentType,
-			}
-			fileServer.ServeHTTP(mw, r)
-		})))
-	}
-
-	if _, err := os.Stat(staticDir); err == nil {
-		mime.AddExtensionType(".js", "application/javascript")
-		mime.AddExtensionType(".css", "text/css")
-		mime.AddExtensionType(".json", "application/json")
-		mime.AddExtensionType(".map", "application/json")
-
-		fileServer := http.FileServer(http.Dir(staticDir))
-		mux.Handle("/_next/static/", http.StripPrefix("/_next/static/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			ext := filepath.Ext(r.URL.Path)
-			var contentType string
-			switch ext {
-			case ".js":
-				contentType = "application/javascript; charset=utf-8"
-			case ".css":
-				contentType = "text/css; charset=utf-8"
-			case ".json":
-				contentType = "application/json; charset=utf-8"
-			case ".map":
-				contentType = "application/json; charset=utf-8"
-			default:
-				contentType = mime.TypeByExtension(ext)
-				if contentType == "" {
-					contentType = "application/octet-stream"
-				}
-			}
-			mw := &mimeOverrideWriter{
-				ResponseWriter: w,
-				contentType:    contentType,
-			}
-			fileServer.ServeHTTP(mw, r)
-		})))
-		if basePath != "" {
-			mux.Handle(basePath+"/_next/static/", http.StripPrefix(basePath+"/_next/static/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				ext := filepath.Ext(r.URL.Path)
-				var contentType string
-				switch ext {
-				case ".js":
-					contentType = "application/javascript; charset=utf-8"
-				case ".css":
-					contentType = "text/css; charset=utf-8"
-				case ".json":
-					contentType = "application/json; charset=utf-8"
-				case ".map":
-					contentType = "application/json; charset=utf-8"
-				default:
-					contentType = mime.TypeByExtension(ext)
-					if contentType == "" {
-						contentType = "application/octet-stream"
-					}
-				}
-				mw := &mimeOverrideWriter{
-					ResponseWriter: w,
-					contentType:    contentType,
-				}
-				fileServer.ServeHTTP(mw, r)
-			})))
-		}
 	}
 
 	serveExportedRoute := func(w http.ResponseWriter, r *http.Request, requestPath string) {

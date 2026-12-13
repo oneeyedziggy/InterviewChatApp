@@ -167,9 +167,9 @@ fi
 #   APP_BASE_PATH=/chatApp ./start.sh
 APP_BASE_PATH="${APP_BASE_PATH:-}"
 
-# Infer the prefix from the served entry, supporting Rsbuild and legacy Next exports.
+# Infer the prefix from the Rsbuild served entry.
 if [ -z "$APP_BASE_PATH" ] && [ -f "$OUT_DIR/index.html" ] && [ -r "$OUT_DIR/index.html" ]; then
-    DETECTED_PREFIX=$(grep -oE '"/[^"[:space:]]*/(_next/)?static/' "$OUT_DIR/index.html" | head -n1 | sed -E 's#^"##; s#(/_next)?/static/$##')
+    DETECTED_PREFIX=$(grep -oE '"/([^"[:space:]*/]+/)*static/' "$OUT_DIR/index.html" 2>/dev/null | grep -v '/_next/' | head -n1 | sed -E 's#^"##; s#/static/$##')
 
     if [ -n "$DETECTED_PREFIX" ]; then
         APP_BASE_PATH="$DETECTED_PREFIX"
