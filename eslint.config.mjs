@@ -14,5 +14,5 @@ export default defineConfig([
       'react-hooks/exhaustive-deps': 'warn',
     },
   },
-  globalIgnores(['.next/**', '.e2e-build-*/**', 'coverage/**', 'out/**', 'test-results/**', 'playwright-report/**', 'public/wasm/**']),
+  globalIgnores(['.next/**', '.e2e-build-*/**', 'coverage/**', 'out/**', 'test-results/**', 'playwright-report/**', 'public/wasm/**', 'public/mls-wasm/**', 'mls-wasm/pkg/**']),
 ]);

@@ -157,6 +157,7 @@ func (cs *ChatServer) handleNewRoom(socket wsrt.ServerSocket, data interface{}, 
 			RoomID: roomID, NameHash: roomNameHash, NameCiphertext: roomNameCiphertext,
 			DirectoryUpdatedAt: roomDirectoryUpdatedAt, CategoryID: categoryID,
 			ExpectedRevision: categoryRevision, Display: display,
+			CreatorUserID: requestingUserID, ServerID: cs.serverID,
 		})
 		if err != nil {
 			if errors.Is(err, errRoomNameTaken) {

@@ -1,6 +1,6 @@
 # Phase 33: Alternate theme families
 
-> **Depends on:** [phase 19](./phase-19-design-foundation-verification.md). **Unblocks:** [phase 34](./phase-34-portable-custom-themes.md).
+> **Depends on:** [phase 19](INDEX.md#phase-19). **Unblocks:** [phase 34](INDEX.md#phase-34).
 > **Merged sources:** `docs/design-system/` (implementation-plan, ux-audit, menu-organization, README; removed). Standing UX principles also live in the `ux-design-standards` and `menu-ux` skills under `.github/skills/`.
 
 ## Alternate static visual families (original 2A)

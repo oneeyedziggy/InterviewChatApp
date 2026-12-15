@@ -4,7 +4,11 @@ import { TrustedDisplayFrame } from './TrustedDisplayFrame';
 
 describe('passive trusted display frame', () => {
   it('disables scripts, network resources and device delegation', () => {
-    render(<TrustedDisplayFrame contextKey="room-a" title="Text display"><p>message</p></TrustedDisplayFrame>);
+    render(
+      <TrustedDisplayFrame contextKey="room-a" title="Text display">
+        <p>message</p>
+      </TrustedDisplayFrame>,
+    );
     const frame = screen.getByTitle('Text display');
     expect(frame).toHaveAttribute('sandbox', 'allow-same-origin');
     expect(frame.getAttribute('sandbox')).not.toContain('allow-scripts');
@@ -14,18 +18,34 @@ describe('passive trusted display frame', () => {
   });
 
   it('replaces the browsing context on room, release or grant changes', () => {
-    const { rerender } = render(<TrustedDisplayFrame contextKey="room-a" title="Text display">a</TrustedDisplayFrame>);
+    const { rerender } = render(
+      <TrustedDisplayFrame contextKey="room-a" title="Text display">
+        a
+      </TrustedDisplayFrame>,
+    );
     const first = screen.getByTitle('Text display');
-    rerender(<TrustedDisplayFrame contextKey="room-b" title="Text display">b</TrustedDisplayFrame>);
+    rerender(
+      <TrustedDisplayFrame contextKey="room-b" title="Text display">
+        b
+      </TrustedDisplayFrame>,
+    );
     const second = screen.getByTitle('Text display');
     expect(second).not.toBe(first);
     expect(first.isConnected).toBe(false);
-    rerender(<TrustedDisplayFrame contextKey="room-b:new-grant" title="Text display">b</TrustedDisplayFrame>);
+    rerender(
+      <TrustedDisplayFrame contextKey="room-b:new-grant" title="Text display">
+        b
+      </TrustedDisplayFrame>,
+    );
     expect(screen.getByTitle('Text display')).not.toBe(second);
   });
 
   it('portals trusted React rendering without placing guest code in the document', () => {
-    render(<TrustedDisplayFrame contextKey="room-a" title="Text display"><p>message</p></TrustedDisplayFrame>);
+    render(
+      <TrustedDisplayFrame contextKey="room-a" title="Text display">
+        <p>message</p>
+      </TrustedDisplayFrame>,
+    );
     const frame = screen.getByTitle('Text display') as HTMLIFrameElement;
     const root = frame.contentDocument!.createElement('main');
     root.id = 'plugin-root';

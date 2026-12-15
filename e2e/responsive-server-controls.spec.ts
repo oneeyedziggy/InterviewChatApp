@@ -64,38 +64,45 @@ async function assertEdgeContact(page: Page, mobile: boolean) {
     mobile ? 'border-bottom-width' : 'border-right-width',
     '0px',
   );
-  const geometry = await tab.evaluate((element, isMobile) => {
-    const tabRect = element.getBoundingClientRect();
-    const panels = Array.from(
-      document.querySelectorAll('.app-side-panel, .app-main-panel'),
-    );
-    const contacts = panels.map((panel) => {
-      const rect = panel.getBoundingClientRect();
-      const style = getComputedStyle(panel);
-      return {
-        gap: isMobile ? rect.top - tabRect.bottom : rect.left - tabRect.right,
-        overlap: isMobile
-          ? Math.min(rect.right, tabRect.right) -
-            Math.max(rect.left, tabRect.left)
-          : Math.min(rect.bottom, tabRect.bottom) -
-            Math.max(rect.top, tabRect.top),
-        background: style.backgroundColor,
-        visible:
-          rect.width > 0 && rect.height > 0 && style.visibility !== 'hidden',
-      };
-    });
-    return { background: getComputedStyle(element).backgroundColor, contacts };
-  }, mobile);
-  expect(
-    geometry.contacts.some(
-      (contact) =>
-        contact.visible &&
-        contact.overlap > 1 &&
-        Math.abs(contact.gap) <= 1 &&
-        contact.background === geometry.background,
-    ),
-    JSON.stringify(geometry),
-  ).toBe(true);
+  await expect(tab).toHaveCSS(
+    mobile ? 'border-bottom-left-radius' : 'border-top-right-radius',
+    '0px',
+  );
+  await expect(tab).toHaveCSS('border-bottom-right-radius', '0px');
+  await expect(async () => {
+    const geometry = await tab.evaluate((element, isMobile) => {
+      const tabRect = element.getBoundingClientRect();
+      const panels = Array.from(
+        document.querySelectorAll('.app-side-panel, .app-main-panel'),
+      );
+      const contacts = panels.map((panel) => {
+        const rect = panel.getBoundingClientRect();
+        const style = getComputedStyle(panel);
+        return {
+          gap: isMobile ? rect.top - tabRect.bottom : rect.left - tabRect.right,
+          overlap: isMobile
+            ? Math.min(rect.right, tabRect.right) -
+              Math.max(rect.left, tabRect.left)
+            : Math.min(rect.bottom, tabRect.bottom) -
+              Math.max(rect.top, tabRect.top),
+          background: style.backgroundColor,
+          visible:
+            rect.width > 0 && rect.height > 0 && style.visibility !== 'hidden',
+        };
+      });
+      return { background: getComputedStyle(element).backgroundColor, contacts };
+    }, mobile);
+    expect(
+      geometry.contacts.some(
+        (contact) =>
+          contact.visible &&
+          contact.overlap > 1 &&
+          Math.abs(contact.gap) <= 1 &&
+          contact.background === geometry.background,
+      ),
+      JSON.stringify(geometry),
+    ).toBe(true);
+  }).toPass({ timeout: 5000 });
   await expect(page.locator('html')).toHaveJSProperty(
     'scrollWidth',
     await page.locator('html').evaluate((element) => element.clientWidth),
@@ -151,6 +158,48 @@ async function scrollMetrics(region: Locator) {
     total: element.scrollHeight,
   }));
 }
+
+test('owner badges and invite buttons remain visible and padded', async ({
+  page,
+  isolatedServer,
+}, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const username = await register(page, isolatedServer.url);
+  await createServer(page);
+  for (const width of [1440, 375, 320]) {
+    await page.setViewportSize({ width, height: 812 });
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme });
+      for (const name of ['Create invite', 'Manage invites']) {
+        const button = page.getByRole('button', { name, exact: true });
+        await expect(button).toBeVisible();
+        const metrics = await button.evaluate((element) => {
+          const buttonRect = element.getBoundingClientRect();
+          const label = Array.from(element.querySelectorAll('span')).find(
+            (span) => getComputedStyle(span).display !== 'none',
+          )!.getBoundingClientRect();
+          return {
+            height: buttonRect.height,
+            left: label.left - buttonRect.left,
+            right: buttonRect.right - label.right,
+          };
+        });
+        expect(metrics.height).toBeGreaterThanOrEqual(44);
+        expect(metrics.left).toBeGreaterThanOrEqual(12);
+        expect(metrics.right).toBeGreaterThanOrEqual(12);
+      }
+      await capture(page, testInfo, `invite-${width}-${colorScheme}`);
+    }
+  }
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  const row = page.getByRole('button', { name: `Actions for ${username}` }).locator('..');
+  await expect(row.getByLabel('Server owner', { exact: true })).toBeVisible();
+  await expect(row.getByLabel('Room owner, inherited from server')).toBeVisible();
+  await row.getByRole('button', { name: `Actions for ${username}` }).click();
+  await expect(page.getByRole('menuitem', { name: 'Manage server ownership' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel('Server owner', { exact: true })).toBeVisible();
+});
 
 for (const mobile of [false, true]) {
   const mode = mobile ? 'mobile' : 'desktop';
@@ -512,10 +561,15 @@ test('desktop server rail has no outer frame, background or trailing spacing', a
   await expect(rail).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await expect(rail).toHaveCSS('padding-top', '0px');
   await expect(rail).toHaveCSS('margin-right', '0px');
-  const addButton = page.getByRole('button', { name: 'Add a server' });
-  const addBox = await addButton.boundingBox();
-  expect(addBox).not.toBeNull();
-  expect(Math.round(addBox?.height ?? 0)).toBe(38);
+  const serverList = rail.locator('.app-server-tabs-list');
+  const addButton = serverList.getByRole('button', { name: 'Add a server' });
+  await expect(addButton).toBeVisible();
+  await expect(addButton).toHaveCSS('margin-bottom', '0px');
+  await expect(serverList).toHaveCSS('padding-bottom', '0px');
+  await expect(serverList.locator(':scope > :last-child')).toHaveAttribute(
+    'aria-label',
+    'Add a server',
+  );
 });
 
 test('mobile rail collapses to abbreviations and Add/Join validates invite links', async ({

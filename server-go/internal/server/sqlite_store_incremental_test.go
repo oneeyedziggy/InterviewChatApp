@@ -10,6 +10,7 @@ func TestSQLiteStoreSaveMessagePersistsCompleteEncryptedMessage(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewSQLiteStore failed: %v", err)
 	}
+
 	t.Cleanup(func() { _ = store.Close() })
 
 	currentVersion := 2
@@ -67,5 +68,57 @@ func TestSQLiteStoreSaveMessagePersistsCompleteEncryptedMessage(t *testing.T) {
 	stats := store.PersistenceStats()
 	if stats.SaveCalls != 1 || stats.MessagesExamined != 1 || stats.SaveFailures != 0 {
 		t.Fatalf("unexpected incremental metrics: %+v", stats)
+	}
+}
+
+func TestSQLiteStoreIncrementalFailureRollsBackAndReopens(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "chat-state.sqlite3")
+	store, err := NewSQLiteStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+
+	original := Message{
+		ID: "same-id", Timestamp: 1, UserID: "user-1", RoomID: "room-1",
+		EncryptedMessage: "ciphertext",
+	}
+	if err := store.SaveMessage(original, MessagePersistenceMetadata{}); err != nil {
+		t.Fatal(err)
+	}
+	conflict := Message{
+		ID: "same-id", Timestamp: 2, UserID: "user-2", RoomID: "room-2",
+		EncryptedMessage: "other-ciphertext",
+	}
+	if err := store.SaveMessage(conflict, MessagePersistenceMetadata{}); err == nil {
+		t.Fatal("expected duplicate message to fail")
+	}
+	for _, query := range []string{
+		`SELECT COUNT(*) FROM users WHERE user_id = 'user-2'`,
+		`SELECT COUNT(*) FROM rooms WHERE room_id = 'room-2'`,
+	} {
+		var count int
+		if err := store.db.QueryRow(query).Scan(&count); err != nil || count != 0 {
+			t.Fatalf("failed transaction left data: count=%d err=%v", count, err)
+		}
+	}
+	if stats := store.PersistenceStats(); stats.SaveCalls != 2 || stats.SaveFailures != 1 {
+		t.Fatalf("unexpected persistence metrics: %+v", stats)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := NewSQLiteStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store = reopened
+	messages, rooms, _, _, _, _, _, _, _, _, _, _, err := store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rooms) != 1 || rooms[0] != "room-1" || len(messages["room-1"]) != 1 ||
+		messages["room-1"][0].EncryptedMessage != "ciphertext" {
+		t.Fatalf("unexpected reopened state: rooms=%v messages=%+v", rooms, messages)
 	}
 }

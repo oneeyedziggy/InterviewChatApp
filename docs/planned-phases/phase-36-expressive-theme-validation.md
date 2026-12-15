@@ -1,6 +1,6 @@
 # Phase 36: Expressive-theme validation
 
-> **Depends on:** [phase 35](./phase-35-decorative-effects.md).
+> **Depends on:** [phase 35](INDEX.md#phase-35).
 > **Merged sources:** `docs/design-system/` (implementation-plan, ux-audit, menu-organization, README; removed). Standing UX principles also live in the `ux-design-standards` and `menu-ux` skills under `.github/skills/`.
 
 ## Validate and document expressive-theme capability (original 2D)

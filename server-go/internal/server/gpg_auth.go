@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"log"
 	"net/http"
 	"strings"
@@ -324,6 +325,20 @@ func (cs *ChatServer) handleDeleteUser(w http.ResponseWriter, r *http.Request) {
 			Error: "Invalid session",
 		})
 		return
+	}
+
+	if sqliteStore, ok := cs.store.(*SQLiteStore); ok {
+		if err := sqliteStore.PrepareAccountDeletion(cs.serverID, req.UserID); err != nil {
+			if errors.Is(err, ErrOwnerless) {
+				w.WriteHeader(http.StatusConflict)
+				json.NewEncoder(w).Encode(DeleteUserResponse{
+					Error: "Owner cannot leave server",
+				})
+				return
+			}
+			writeUsernameError(w, 503, "outcome_unknown", "Unable to confirm ownership continuity")
+			return
+		}
 	}
 
 	log.Printf("[handleDeleteUser] Deleting user: %s", req.UserID)

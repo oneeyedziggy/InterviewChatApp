@@ -1,0 +1,126 @@
+.app-auth-shell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.app-auth-card-content {
+  text-align: center;
+}
+
+.app-auth-error {
+  display: block;
+  text-align: left;
+}
+
+.app-auth-label {
+  display: block;
+  text-align: left;
+}
+
+.app-auth-divider {
+  position: relative;
+}
+
+.app-auth-divider::before,
+.app-auth-divider::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  width: 40%;
+  height: 1px;
+}
+
+.app-auth-divider::before {
+  left: 0;
+}
+
+.app-auth-divider::after {
+  right: 0;
+}
+
+.app-auth-input-row {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  text-align: left;
+}
+
+.app-auth-input-label {
+  min-width: 0;
+  text-align: left;
+}
+
+.app-auth-input-field-wrap {
+  width: 100%;
+}
+
+.app-auth-input-inline {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.app-auth-input-control {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.app-auth-input-inline .app-text-input {
+  width: 100%;
+}
+
+.app-auth-input-inline-button {
+  white-space: nowrap;
+}
+
+.app-auth-input-overlay-right {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.app-auth-input-overlay-right > * {
+  pointer-events: auto;
+}
+
+.app-auth-password-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  opacity: 0.78;
+  cursor: pointer;
+}
+
+.app-auth-password-toggle:hover:not(:disabled) {
+  opacity: 1;
+}
+
+.app-auth-password-toggle:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.app-auth-password-toggle-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.app-auth-input-error {
+  display: block;
+}
+
+.app-auth-submit-button,
+.app-auth-danger-button {
+  width: 100%;
+}

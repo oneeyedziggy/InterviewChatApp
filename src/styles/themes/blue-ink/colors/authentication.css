@@ -1,0 +1,83 @@
+.app-auth-card {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--app-surface) 90%, white) 0%,
+    var(--app-surface) 100%
+  );
+}
+
+.app-auth-title {
+  color: var(--brand-blue);
+}
+
+.app-auth-error {
+  --theme-border-color: #cf3f4f;
+  background: #ffe5e8;
+  color: #7e1222;
+}
+
+.app-auth-label {
+  color: var(--app-muted);
+}
+
+.app-auth-divider {
+  color: var(--app-muted);
+}
+
+.app-auth-divider::before,
+.app-auth-divider::after {
+  background: var(--app-border);
+}
+
+.app-auth-input-label {
+  color: var(--app-muted);
+}
+
+.app-auth-password-toggle {
+  background: transparent;
+  color: color-mix(in srgb, var(--app-muted) 84%, var(--app-fg));
+}
+
+.app-auth-password-toggle:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--app-panel) 72%, transparent);
+  color: var(--app-fg);
+}
+
+.app-auth-input-error {
+  color: #b32030;
+}
+
+.app-auth-danger-button {
+  border-color: #b32030;
+  background: #b32030;
+}
+
+.app-auth-danger-button:hover {
+  background: #8f1421;
+}
+
+.app-auth-helper {
+  color: var(--app-muted);
+}
+
+.app-auth-helper-error {
+  color: #b32030;
+}
+
+.app-auth-title {
+  color: var(--brand-cyan);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .app-auth-error {
+    background: rgba(126, 18, 34, 0.35);
+    color: #ffd8de;
+    border-color: rgba(255, 128, 147, 0.65);
+  }
+}
+
+:root[data-theme='dark'] .app-auth-error {
+  background: rgba(126, 18, 34, 0.35);
+  color: #ffd8de;
+  border-color: rgba(255, 128, 147, 0.65);
+}

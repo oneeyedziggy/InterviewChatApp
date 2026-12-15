@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-Build on [ownership](./phase-12b-ownership-transfers.md), [permissions](./phase-13a-capability-foundation.md), [private rooms](./phase-16b-private-room-release.md), and [temporary access](./phase-17-temporary-owner-access.md). UI work uses the primitives and menu placement from [phase 10](./phase-10-accessible-primitives.md) and [phase 11](./phase-11-workspace-and-menu-organization.md). Logical deletion and purge are data-lifecycle operations; they are not cryptographic erasure or CRDT history redaction.
+Build on [ownership](INDEX.md#phase-12b), [permissions](INDEX.md#phase-13a), [private rooms](INDEX.md#phase-16b), and [temporary access](INDEX.md#phase-17). UI work uses the primitives and menu placement from [phase 10](INDEX.md#phase-10) and [phase 11](INDEX.md#phase-11). Logical deletion and purge are data-lifecycle operations; they are not cryptographic erasure or CRDT history redaction.
 
 ## Lifecycle
 
@@ -21,7 +21,7 @@ Build on [ownership](./phase-12b-ownership-transfers.md), [permissions](./phase-
 - Confirm target and scope. Require deliberate server-name confirmation on the client without sending plaintext labels unnecessarily. Explain that deletion cannot erase other users' exports/screenshots or retained backups.
 - Coordinate active tenant/socket shutdown, in-flight writes, registry/store consistency and reconnect behavior. Do not delete a SQLite file while it is open.
 - Reconcile current room/server, cached memberships, unread state, drafts and metadata on all connected clients after acknowledged deletion. Never synthesize fallback room IDs.
-- Keep Hide room, Leave server and Delete distinct in the UI ([menu organization](./phase-11-workspace-and-menu-organization.md)). Owning files: `server-go/internal/server/http.go`, `server_registry.go`, `socket_handlers_rooms.go`, `store.go`, `sqlite_store.go` (or its phase 07 successors), and dependent client signed-mutation handlers.
+- Keep Hide room, Leave server and Delete distinct in the UI ([menu organization](INDEX.md#phase-11)). Owning files: `server-go/internal/server/http.go`, `server_registry.go`, `socket_handlers_rooms.go`, `store.go`, `sqlite_store.go` (or its phase 07 successors), and dependent client signed-mutation handlers.
 
 ## Verification
 

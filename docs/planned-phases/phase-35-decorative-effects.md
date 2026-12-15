@@ -1,6 +1,6 @@
 # Phase 35: Opt-in decorative effects
 
-> **Depends on:** [phase 34](./phase-34-portable-custom-themes.md). **Unblocks:** [phase 36](./phase-36-expressive-theme-validation.md).
+> **Depends on:** [phase 34](INDEX.md#phase-34). **Unblocks:** [phase 36](INDEX.md#phase-36).
 > **Merged sources:** `docs/design-system/` (implementation-plan, ux-audit, menu-organization, README; removed). Standing UX principles also live in the `ux-design-standards` and `menu-ux` skills under `.github/skills/`.
 
 ## Opt-in decorative effects (original 2C)

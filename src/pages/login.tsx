@@ -1,13 +1,13 @@
 ﻿'use client';
 import { useEffect, useState, useCallback } from 'react';
 import { apiPath, withBasePath } from '@/utils/appPaths';
-import { authenticatedFetch } from '../utils/authenticatedTransport';
 import { Input } from '../components/Input';
+import { AccountDeletionDialog } from '../components/login/AccountDeletionDialog';
+import { useDeleteAccount } from '../hooks/login/useDeleteAccount';
 import {
   buildOpaqueUsernameEnvelope,
   fetchUsernameNamespace,
 } from '../utils/gpg';
-import { styled } from 'styled-components';
 import { VALIDATION } from '../constants';
 import { AuthCard, PageShell } from '../components/layout/PageShell';
 import {
@@ -24,8 +24,6 @@ import {
   hasValidStoredKeys,
   forceReauthToLogin,
   getAllLocalUsers,
-  clearKeys,
-  deleteUserKeys,
   fetchServerPublicKey,
   verifyPublicLoginChallenge,
   signDetachedText,
@@ -35,7 +33,6 @@ import {
 } from '../utils/gpg';
 import {
   createAccountUserId,
-  requireUserIdByUsername,
   storeIdentityDirectories,
 } from '@/utils/identityMap';
 import PasswordVisibilityToggle from '@/components/PasswordVisibilityToggle';
@@ -48,75 +45,6 @@ import {
   withServerQuery,
   type ServerMembership,
 } from '../utils/serverRegistry';
-
-const DeleteAccountDialog = styled.dialog`
-  position: fixed;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  z-index: 2200;
-  width: min(92vw, 440px);
-  max-height: calc(100vh - 32px);
-  overflow: auto;
-  border: 1px solid var(--app-border);
-  border-radius: 14px;
-  padding: 0;
-  background: color-mix(in srgb, var(--app-surface) 96%, var(--app-panel));
-  color: var(--app-fg);
-  box-shadow: 0 20px 60px rgba(5, 18, 34, 0.32);
-
-  &::backdrop {
-    background: rgba(8, 16, 28, 0.48);
-    backdrop-filter: blur(2px);
-  }
-`;
-
-const DeleteAccountDialogBody = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 18px 20px;
-`;
-
-const DeleteAccountDialogTitle = styled.h2`
-  margin: 0;
-  font-size: 18px;
-  font-weight: 800;
-`;
-
-const DeleteAccountDialogText = styled.p`
-  margin: 0;
-  font-size: 14px;
-  line-height: 1.5;
-  color: var(--app-muted);
-`;
-
-const DeleteAccountDialogActions = styled.div`
-  display: flex;
-  gap: 10px;
-  margin-top: 4px;
-`;
-
-const DeleteAccountDialogActionButton = styled.button<{ $danger?: boolean }>`
-  flex: 1 1 0;
-  min-width: 0;
-  margin-top: 0;
-  padding: 11px 14px;
-  font-size: 1rem;
-  white-space: nowrap;
-
-  ${({ $danger }) =>
-    $danger
-      ? `
-          border-color: #b32030;
-          background: #b32030;
-
-          &:hover:not(:disabled) {
-            background: #8f1421;
-          }
-        `
-      : ''}
-`;
 
 const LoginPage = () => {
   const [username, setUsername] = useState<string>('');
@@ -684,136 +612,15 @@ const LoginPage = () => {
     setDeleteDialogUsername('');
   }, [isLoading]);
 
-  const confirmDeleteAccount = useCallback(async () => {
-    const usernameToDelete = deleteDialogUsername;
-    if (!usernameToDelete) {
-      closeDeleteDialog();
-      return;
-    }
-
-    setIsLoading(true);
-    setLoginError('');
-
-    try {
-      // First, login to authenticate
-      console.log('[DeleteAccount] Logging in to authenticate...');
-
-      // Load keys for the user to delete
-      const storedKeys = await loadKeysForUserAsync(usernameToDelete);
-
-      if (!storedKeys || storedKeys.username !== usernameToDelete) {
-        setLoginError('Cannot find keys for this user');
-        setIsLoading(false);
-        return;
-      }
-
-      // Get server public key if needed
-      if (!storedKeys.serverPublicKey) {
-        storedKeys.serverPublicKey = await fetchServerPublicKey();
-      }
-
-      // Perform login to get session
-      const userId = requireUserIdByUsername(usernameToDelete);
-      const usernameNamespace = await fetchUsernameNamespace();
-      if (!usernameNamespace) {
-        setLoginError('This server did not provide a username policy.');
-        setIsLoading(false);
-        return;
-      }
-      const opaqueIdentity = await buildOpaqueUsernameEnvelope(
-        usernameToDelete,
-        storedKeys.serverPublicKey,
-        usernameNamespace,
-      );
-      const loginResponse = await fetch(apiPath('/api/login'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          userId,
-          usernameHash: opaqueIdentity.usernameHash,
-          usernameCiphertext: opaqueIdentity.usernameCiphertext,
-          publicKey: storedKeys.publicKey,
-        }),
-      });
-
-      const loginData = await loginResponse.json();
-
-      if (loginData.error) {
-        setLoginError(loginData.error);
-        setIsLoading(false);
-        return;
-      }
-
-      let sessionId: string;
-
-      // Handle challenge-response if needed
-      if (loginData.challenge) {
-        const verifyData = await verifyPublicLoginChallenge({
-          userId,
-          challenge: loginData.challenge,
-          privateKey: storedKeys.privateKey,
-          serverPublicKey: storedKeys.serverPublicKey,
-        });
-        if (verifyData.error || !verifyData.sessionId) {
-          setLoginError(verifyData.error || 'Authentication failed');
-          setIsLoading(false);
-          return;
-        }
-        storedKeys.serverPublicKey = verifyData.serverPublicKey;
-        sessionId = verifyData.sessionId;
-      } else if (loginData.sessionId) {
-        sessionId = loginData.sessionId;
-      } else {
-        setLoginError('Failed to get session');
-        setIsLoading(false);
-        return;
-      }
-
-      // Now delete the user account
-      console.log('[DeleteAccount] Deleting user account...');
-      const deleteResponse = await authenticatedFetch(
-        apiPath('/api/delete-user'),
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            userId,
-            sessionId: sessionId,
-          }),
-        },
-        { ...storedKeys, userId, sessionId },
-      );
-
-      const deleteData = await deleteResponse.json();
-
-      if (deleteData.error || !deleteData.success) {
-        setLoginError(deleteData.error || 'Failed to delete account');
-        setIsLoading(false);
-        return;
-      }
-
-      // Delete local keys
-      console.log('[DeleteAccount] Deleting local keys...');
-      deleteUserKeys(usernameToDelete);
-
-      // Clear any current session
-      clearKeys();
-
-      // Refresh user list
-      refreshUserList();
-      setSelectedUser('');
-      setUsername('');
-
-      // Redirect to login page (refresh)
-      console.log('[DeleteAccount] Γ£ô Account deleted, redirecting...');
-      window.location.href = withBasePath('/login/');
-    } catch (err) {
-      console.error('[DeleteAccount] Error:', err);
-      setLoginError('Failed to delete account. Please try again.');
-      setIsLoading(false);
-      closeDeleteDialog();
-    }
-  }, [closeDeleteDialog, deleteDialogUsername, refreshUserList]);
+  const confirmDeleteAccount = useDeleteAccount({
+    closeDeleteDialog,
+    deleteDialogUsername,
+    refreshUserList,
+    setIsLoading,
+    setLoginError,
+    setSelectedUser,
+    setUsername,
+  });
 
   return (
     <PageShell className="app-auth-shell">
@@ -962,42 +769,13 @@ const LoginPage = () => {
             : 'GPG keys will be generated automatically for new users'}
         </div>
 
-        <DeleteAccountDialog
-          open={isDeleteDialogOpen}
-          aria-labelledby="delete-account-title"
-          aria-describedby="delete-account-description"
-          onCancel={(event: React.SyntheticEvent<HTMLDialogElement>) => {
-            event.preventDefault();
-            closeDeleteDialog();
-          }}
-        >
-          <DeleteAccountDialogBody>
-            <DeleteAccountDialogTitle id="delete-account-title">
-              Delete account?
-            </DeleteAccountDialogTitle>
-            <DeleteAccountDialogText id="delete-account-description">
-              Are you sure you want to delete the account &quot;
-              {deleteDialogUsername}&quot;? This action cannot be undone.
-            </DeleteAccountDialogText>
-            <DeleteAccountDialogActions>
-              <DeleteAccountDialogActionButton
-                type="button"
-                onClick={closeDeleteDialog}
-                disabled={isLoading}
-              >
-                Cancel
-              </DeleteAccountDialogActionButton>
-              <DeleteAccountDialogActionButton
-                type="button"
-                $danger
-                onClick={() => void confirmDeleteAccount()}
-                disabled={isLoading}
-              >
-                {isLoading ? 'Deleting...' : 'Delete Account'}
-              </DeleteAccountDialogActionButton>
-            </DeleteAccountDialogActions>
-          </DeleteAccountDialogBody>
-        </DeleteAccountDialog>
+        <AccountDeletionDialog
+          isDeleteDialogOpen={isDeleteDialogOpen}
+          deleteDialogUsername={deleteDialogUsername}
+          isLoading={isLoading}
+          closeDeleteDialog={closeDeleteDialog}
+          confirmDeleteAccount={confirmDeleteAccount}
+        />
       </AuthCard>
     </PageShell>
   );

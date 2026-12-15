@@ -18,6 +18,7 @@ import { registerServerMessageHandler } from './handlers/serverMessage';
 import { registerVoteUpdateHandler } from './handlers/voteUpdate';
 import { registerModuleEventHandler } from './handlers/moduleEvents';
 import { registerRoomOrganizationHandler } from './categoryOrganization';
+import { registerOwnershipHandler } from './handlers/ownership';
 
 export const initializeHomeSocket = async (
   args: InitSocketArgs,
@@ -65,6 +66,7 @@ export const initializeHomeSocket = async (
   registerAccessRequestHandlers(ctx, on);
   registerVoteUpdateHandler(ctx, on);
   registerPublicKeyHandler(ctx, on);
+  registerOwnershipHandler(ctx, on);
 
   let disposed = false;
   return () => {

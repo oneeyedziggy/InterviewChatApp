@@ -2,7 +2,7 @@
 
 ## Overview, prerequisites and policy
 
-The capability foundation and enforcement are in [phase 13a](./phase-13a-capability-foundation.md); accessible administration UI is in [phase 13b](./phase-13b-permission-editors.md). Build on ownership bootstrap [phase 12a](./phase-12a-ownership-foundation.md) and the existing [category feature](./%5BCOMPLETE%5D%20phase-01e-advanced-category-management.md). Use one typed capability registry and shared server-side evaluator, not arbitrary plugins or a general workflow engine.
+The capability foundation and enforcement are in [phase 13a](INDEX.md#phase-13a); accessible administration UI is in [phase 13b](INDEX.md#phase-13b). Build on ownership bootstrap [phase 12a](INDEX.md#phase-12a) and the existing [category feature](INDEX.md#phase-01e). Use one typed capability registry and shared server-side evaluator, not arbitrary plugins or a general workflow engine.
 
 Composable server/room roles and per-member Allow/Deny/Inherit overrides apply as follows: same-scope explicit deny wins; an explicit room decision overrides inherited server policy for room-scoped capabilities; otherwise inherit. Ownership bypasses ordinary role denies only within its scope. Mandatory membership, deleted-state, and temporary-access boundaries are not ordinary overrides, and DM participant checks are never bypassed.
 
@@ -24,9 +24,9 @@ Every active server member can read every ordinary open room; direct messages re
 | `server.delete`, `server.restore`, `server.retention.manage` | Server; server owners |
 | `roles.manage` | Server or room; owners, safely delegatable |
 
-Every grant/revoke of a role, ownership seat, or moderator capability must also append to the [phase 14 role-history log](./phase-14-role-history-log.md) in the same transaction once that phase lands. Design role records with stable IDs so the log can reference them.
+Every grant/revoke of a role, ownership seat, or moderator capability must also append to the [phase 14 role-history log](INDEX.md#phase-14) in the same transaction once that phase lands. Design role records with stable IDs so the log can reference them.
 
-Blocking exceptions and recipient eligibility are defined in [phase 15](./phase-15-account-blocking-and-admin-recipients.md), not by role names alone. A stored block preference remains intact when its effect is suspended; the exception applies only within the protected authority's scope. A nonmember administrator does not receive private-room message keys before permanent membership or announced temporary entry. The role model distinguishes server-wide moderators, room-scoped moderators, and separate ownership seats.
+Blocking exceptions and recipient eligibility are defined in [phase 15](INDEX.md#phase-15), not by role names alone. A stored block preference remains intact when its effect is suspended; the exception applies only within the protected authority's scope. A nonmember administrator does not receive private-room message keys before permanent membership or announced temporary entry. The role model distinguishes server-wide moderators, room-scoped moderators, and separate ownership seats.
 
 Use repository-consistent final names. Do not expose future voting controls; deletion and private-room capabilities must not imply unimplemented features are available.
 
@@ -42,9 +42,11 @@ Use repository-consistent final names. Do not expose future voting controls; del
 
 ## Administration UI
 
-Provide separate server-settings and room-settings editors. Server settings manage server roles and overrides; room settings manage room roles/overrides and display inherited decisions without silently changing server roles. Show read access as derived from visibility and membership instead of offering a read-deny control. Support custom role create/rename/delete, assignment, tri-state member overrides, and effective permission/source display, including owner bypass and mandatory boundaries. Link the entry points from [phase 11](./phase-11-workspace-and-menu-organization.md#permission-and-membership-controls).
+Provide separate server-settings and room-settings editors. Server settings manage server roles and overrides; room settings manage room roles/overrides and display inherited decisions without silently changing server roles. Show read access as derived from visibility and membership instead of offering a read-deny control. Support custom role create/rename/delete, assignment, tri-state member overrides, and effective permission/source display, including owner bypass and mandatory boundaries. Link the entry points from [phase 11](INDEX.md#phase-11--permission-and-membership-controls).
 
-Every user may inspect their own eligible effective permissions; only authorized administrators may inspect/edit others. Submit each committed edit immediately, show pending/error/success only after commit, handle stale policies, and confirm role deletion with affected assignments. Gate grants of moderation authority until [consented-note previews](./phase-15c-consented-block-notes.md) are ready. Enforce all protected-owner and delegation restrictions server-side. Accessible keyboard/touch controls, labeled tri-state choices, responsive layouts, and screen-reader status are required.
+Keep identity/status indicators consistent with [phase 12c ownership UI](INDEX.md#phase-12c), but distinct by authority type and scope. Use explicit owner and moderator labels (for example, Server owner, Room owner, Server moderator, Room moderator); never collapse them into a generic “admin” status. Ownership is a protected seat, while moderator status comes from an explicit designated role—not merely a raw capability grant. A person may hold both and should see both states. Identify inherited server authority in a room context, and do not rely on color alone.
+
+Every user may inspect their own eligible effective permissions; only authorized administrators may inspect/edit others. Submit each committed edit immediately, show pending/error/success only after commit, handle stale policies, and confirm role deletion with affected assignments. Gate grants of moderation authority until [consented-note previews](INDEX.md#phase-15c) are ready. Enforce all protected-owner and delegation restrictions server-side. Accessible keyboard/touch controls, labeled tri-state choices, responsive layouts, and screen-reader status are required.
 
 ## Verification
 

@@ -1,6 +1,6 @@
 # Phase 26: Client synchronization and local projection
 
-**Prerequisite:** [Phase 25](./phase-25-reactions-transport-persistence.md). Follow the [shared gate](./phase-24-reactions-contract.md#standard-phase-completion-gate).
+**Prerequisite:** [Phase 25](INDEX.md#phase-25). Follow the [shared gate](INDEX.md#phase-24--standard-phase-completion-gate).
 
 ## Implement
 

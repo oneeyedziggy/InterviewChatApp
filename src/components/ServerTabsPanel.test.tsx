@@ -27,6 +27,9 @@ vi.mock('../utils/serverCreation', () => ({
   createServerForCurrentUser: vi.fn(),
 }));
 vi.mock('../utils/serverJoining', () => ({ joinServerFromInvite: vi.fn() }));
+vi.mock('../utils/inPageDialog', () => ({
+  showInPageConfirm: vi.fn().mockResolvedValue(true),
+}));
 vi.mock('../utils/serverRegistry', () => ({
   loadServerMemberships: () => [
     { serverId: 'one', label: 'First Server', shorthand: 'FS' },
@@ -236,7 +239,6 @@ describe('ServerTabsPanel', () => {
   it('offers Leave server from the ellipsis menu for an inactive tab', async () => {
     const fetchMock = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal('fetch', fetchMock);
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     render(<ServerTabsPanel />);
 
     await userEvent.click(
@@ -247,7 +249,6 @@ describe('ServerTabsPanel', () => {
     );
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
-    expect(window.confirm).toHaveBeenCalledOnce();
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/leave-server?server=one',
       expect.objectContaining({

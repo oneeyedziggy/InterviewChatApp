@@ -113,7 +113,7 @@ cd server-go
 - Install client dependencies: `npm install`
   - Windows and WSL can share one checkout. npm installs native packages (esbuild, Rspack, lightningcss, ...) only for the OS running it, so `postinstall` ([scripts/install-cross-platform-native.mjs](scripts/install-cross-platform-native.mjs)) restores the Windows and Linux x64 variants at the lockfile versions, verified against lockfile integrity. It runs only inside WSL or on Windows with WSL installed; set `CROSS_PLATFORM_NATIVE=0` to skip it.
 - Client HMR: `npm run dev:client` or `npm run dev` (Rsbuild, port 3100; API/WebSocket proxy defaults to Go port 3001). Experimental MLS is off; add `-- --mls` to build and allow it.
-- Go hot reload: `npm run dev:server` (pinned Air); normal Go entry: `npm start`. Experimental MLS is off unless started with `-mls` (`npm start -- -mls`) or `MLS_ENABLED=1`. See [MLS status](docs/planned-phases/%5BDEFERRED%5D%20mls-implementation-status.md#enabling-mls).
+- Go hot reload: `npm run dev:server` (pinned Air); normal Go entry: `npm start`. Experimental MLS is off unless started with `-mls` (`npm start -- -mls`) or `MLS_ENABLED=1`. See [MLS status](docs/planned-phases/INDEX.md#mls-status--enabling-mls).
 - Rebuild app-owned plugin bundles: `node scripts/build-builtin-plugins.mjs` (updates the generated manifest atomically when its content changes).
 - Build the deployable client + server bundle: `./buildDeployArtifact.sh` (MLS excluded; `MLS_ENABLED=1 ./buildDeployArtifact.sh` includes it and requires the toolchain in `mls-wasm/README.md`)
 - Run `./buildDeployArtifact.sh --help` for options. Builds clear prior deploy
@@ -128,6 +128,8 @@ cd server-go
 - Build the deployable client + server bundle: `./buildDeployArtifact.sh`
   - This creates `out/` for the React client and `bin/server` for the Go server
   - The deploy build uses `APP_BASE_PATH=/chatApp`
+  - Before installs or cleanup, [the documentation checker](scripts/check-plan-links.mjs) validates local documentation links and [stable plan references](docs/planned-phases/INDEX.md). Run it separately with `node scripts/check-plan-links.mjs`.
+  - Only interactive failures prompt. Missing phase links with exact matches in `docs/complete/` offer an autofix preview first; consent edits source documentation and revalidates. Accepted fixes with remaining errors stop. Declining autofix (or having no safe candidate) permits a separate proceed-anyway prompt. Noninteractive failures and checker errors stop without edits or overrides.
 - Deploy the packaged artifact to the VPS: `./deploy.sh`
   - This uploads `dist/deploy.tar.gz` and starts the remote Go server
 
@@ -180,8 +182,8 @@ assets and publish gzip artifacts; browser networking and resource-loading tags 
 not guest capabilities. Links require trusted user activation.
 
 See [developer contract](docs/plugin-developer-spec.md),
-[planned iframe isolation](docs/planned-phases/phase-20-plugin-iframe-isolation.md) and
-[future WebRTC requirements](docs/planned-phases/phase-38-webrtc-calls.md). WebRTC is not implemented.
+[planned iframe isolation](docs/planned-phases/INDEX.md#phase-20) and
+[future WebRTC requirements](docs/planned-phases/INDEX.md#phase-38). WebRTC is not implemented.
 Uploads default disabled. Operator policy is `MODULE_UPLOADS`, with explicit
 `MODULE_ADMIN_USER_IDS` and optional `MODULE_TRUSTED_PUBLISHERS`; approval does not
 enable code for another user or grant an app-trust badge.
@@ -226,7 +228,7 @@ the browser smoke test covers those paths with real account registration and inv
 
 ### Experimental MLS Setup
 
-See [MLS implementation status](docs/planned-phases/%5BDEFERRED%5D%20mls-implementation-status.md) for what
+See [MLS implementation status](docs/planned-phases/INDEX.md#mls-status) for what
 is wired into the app, the MLS-only file inventory, and remaining rollout work.
 
 The application provisions a persistent browser MLS device, publishes its
@@ -349,7 +351,7 @@ MLS in the normal chat UI.
 
 ### Proposed Automerge E2EE State Sync
 
-The [Automerge document engine phase](docs/planned-phases/phase-22-automerge-document-engine.md) proposes a
+The [Automerge document engine phase](docs/planned-phases/INDEX.md#phase-22) proposes a
 client-authoritative synchronization layer for encrypted chat, collaborative
 documents, and calendars. It uses one Automerge document per scope, with
 signed and encrypted operation envelopes. Clients verify authorship and

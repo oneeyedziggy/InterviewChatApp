@@ -1,0 +1,97 @@
+body {
+  color: var(--app-fg);
+  background: radial-gradient(circle at 20% 0%, rgba(0, 121, 143, 0.12), transparent 45%),
+    radial-gradient(circle at 80% 0%, rgba(0, 95, 204, 0.16), transparent 40%),
+    var(--app-bg);
+}
+
+a {
+  color: inherit;
+}
+
+.app-layout-row[data-carousel-mode='mobile'] .app-layout-pane::before {
+  background: linear-gradient(90deg, rgba(5, 18, 34, 0.26), rgba(5, 18, 34, 0));
+}
+
+.app-layout-row[data-carousel-mode='mobile'] .app-layout-pane::after {
+  background: linear-gradient(
+    270deg,
+    rgba(5, 18, 34, 0.26),
+    rgba(5, 18, 34, 0)
+  );
+}
+
+.app-mobile-panel-nav-button {
+  --theme-border-color: var(--app-border);
+  background: color-mix(in srgb, var(--app-surface) 92%, var(--app-panel));
+  color: var(--app-fg);
+  --theme-shadow-color: rgba(5, 18, 34, 0.12);
+}
+
+.app-mobile-panel-nav-button:hover:not(:disabled) {
+  background: var(--app-panel);
+  color: var(--brand-cyan);
+}
+
+.app-layout-separator {
+  background-color: color-mix(in srgb, var(--app-border) 40%, transparent);
+}
+
+.app-layout-separator:hover {
+  background-color: var(--brand-cyan);
+}
+
+.app-side-panel {
+  background: var(--app-panel);
+}
+
+.app-main-panel {
+  background: var(--app-bg);
+}
+
+.app-server-tabs-toggle,
+.app-server-tab {
+  --theme-border-color: var(--app-border);
+  background: color-mix(in srgb, var(--app-surface) 86%, var(--app-panel));
+  color: var(--app-fg);
+}
+
+.app-server-tab-menu-button {
+  --theme-border-color: var(--app-border);
+  background: var(--app-surface);
+  color: var(--app-fg);
+}
+
+.app-server-tab-menu-button:hover {
+  background: var(--app-panel);
+}
+
+.app-server-tab-menu-button:focus-visible {
+  --theme-focus-color: var(--brand-cyan);
+}
+
+.app-server-tab--active {
+  background: var(--app-panel);
+}
+
+.app-server-tab-row--active .app-server-tab-menu-button {
+  background: var(--app-panel);
+  color: var(--app-fg);
+}
+
+@media (min-width: 768px) {
+  .app-layout-pane-left {
+    --theme-border-color: var(--app-border);
+  }
+
+  .app-layout-pane-right {
+    --theme-border-color: var(--app-border);
+  }
+}
+
+@media (max-width: 767px) {
+  .app-mobile-panel-header {
+    --theme-border-color: var(--app-border);
+    background: var(--app-panel);
+  }
+}

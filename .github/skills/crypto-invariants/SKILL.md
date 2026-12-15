@@ -5,7 +5,7 @@ description: Guardrails for encryption, signing, identity, blocking, DM visibili
 
 # Crypto and server-blindness invariants
 
-High-risk invariants are also listed in `.github/copilot-instructions.md`; this skill adds the planned direction. Details: [phase 15](../../../docs/planned-phases/phase-15-account-blocking-and-admin-recipients.md), [phase 21](../../../docs/planned-phases/phase-21-message-envelope-and-blocking-crypto.md).
+High-risk invariants are also listed in `.github/copilot-instructions.md`; this skill adds the planned direction. Details: [phase 15](../../../docs/planned-phases/INDEX.md#phase-15), [phase 21](../../../docs/planned-phases/INDEX.md#phase-21).
 
 ## Never break
 

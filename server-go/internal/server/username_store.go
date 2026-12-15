@@ -31,6 +31,7 @@ type Registration struct {
 	UsernameClaim
 	PublicKey  string
 	InviteCode string
+	ServerID   string
 }
 
 const usernameSchema = `
@@ -137,6 +138,22 @@ func (s *SQLiteStore) RegisterUsername(reg Registration) (UsernameClaim, bool, e
 	}
 	if _, err := tx.Exec(`INSERT INTO username_claims VALUES(?,?,?,?,?)`, reg.UserID, reg.UsernameHash, reg.UsernameCiphertext, reg.UsernamePolicyVersion, reg.Revision); err != nil {
 		return UsernameClaim{}, false, err
+	}
+	if count == 0 {
+		serverID := reg.ServerID
+		if serverID == "" {
+			serverID = "default"
+		}
+		if _, err := tx.Exec(`INSERT INTO server_owners(server_id,user_id,granted_at) VALUES(?,?,?)`, serverID, reg.UserID, now); err != nil {
+			return UsernameClaim{}, false, err
+		}
+		eventID := uuid.NewString()
+		previousJSON, _ := ownersJSON(nil)
+		newJSON, _ := ownersJSON([]string{reg.UserID})
+		if _, err := tx.Exec(`INSERT INTO ownership_events(event_id,action,scope,server_id,actor_id,previous_owners_json,new_owners_json,timestamp)
+			VALUES(?,?,?,?,?,?,?,?)`, eventID, "bootstrap", "server", serverID, reg.UserID, previousJSON, newJSON, time.Now().UnixMilli()); err != nil {
+			return UsernameClaim{}, false, err
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return UsernameClaim{}, false, err

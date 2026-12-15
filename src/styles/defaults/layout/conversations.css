@@ -1,0 +1,146 @@
+.app-conversation-header {
+  display: flex;
+  min-height: 44px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: -12px -12px 8px;
+  padding: 8px 12px;
+}
+
+.app-conversation-header-context {
+  min-width: 0;
+}
+
+.app-conversation-room-label {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-message-composer {
+  gap: 0;
+  margin-top: 8px;
+  flex-shrink: 0;
+  align-items: stretch;
+}
+
+.app-composer-input-wrap {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.app-composer-input-wrap .app-composer-textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+}
+
+.app-message-composer .app-composer-send {
+  align-self: stretch;
+  flex: 0 0 auto;
+}
+
+.app-message-thread-area {
+  display: flex;
+  flex-direction: column;
+  min-height: 60vh;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  margin-bottom: 8px;
+}
+
+.app-message-thread-card {
+  height: 100%;
+  max-height: 100%;
+  overflow-x: clip;
+  overflow-y: auto;
+}
+
+.app-message-content {
+  overflow-wrap: anywhere;
+}
+
+.app-message-content pre {
+  white-space: pre-wrap;
+  overflow-x: auto;
+}
+
+.app-room-plugin-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  min-width: 0;
+  flex: 0 0 auto;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.app-room-plugin-toolbar > button,
+.app-room-plugin-toolbar [role='listitem'] {
+  flex: 0 0 auto;
+}
+
+.app-room-plugin-toolbar [role='list'] {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+
+.app-plugin-operation-status {
+  margin-top: 12px;
+}
+
+.app-game-controls {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 6px 8px;
+}
+
+.app-composer-textarea {
+  resize: none;
+  min-height: 40px;
+  max-height: calc(1.35em * 10 + 16px);
+  overflow-y: hidden;
+  white-space: pre-wrap;
+}
+
+.app-composer-byte-counter {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  z-index: 4;
+  padding: 2px 6px;
+  pointer-events: none;
+}
+
+.app-composer-byte-warning {
+  margin-top: 2px;
+}
+
+@media (min-width: 768px) {
+  .app-message-thread-area {
+    min-height: 0;
+  }
+}
+
+@media (max-width: 767px) {
+  .app-message-thread-area {
+    min-height: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .app-message-thread-area {
+    height: auto;
+    min-height: 0;
+    flex: 1 1 auto;
+  }
+}

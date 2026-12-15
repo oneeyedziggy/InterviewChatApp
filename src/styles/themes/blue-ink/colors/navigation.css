@@ -1,0 +1,131 @@
+.app-select:focus-visible,
+.app-order-handle:focus-visible,
+.app-category-add button:focus-visible,
+.app-category-collapse:focus-visible,
+.app-category-actions > summary:focus-visible {
+  --theme-focus-color: var(--brand-cyan);
+}
+
+.app-category-sort {
+  color: var(--app-muted);
+}
+
+.app-sort-pill {
+  --theme-border-color: var(--app-sort-border);
+  background: var(--app-sort-bg);
+}
+
+.app-sort-pill-indicator {
+  background: #004ca8;
+}
+
+.app-sort-pill label span {
+  color: var(--app-fg);
+}
+
+.app-sort-pill input:checked + span {
+  color: #fff;
+}
+
+.app-sort-pill input:focus-visible + span {
+  --theme-focus-color: var(--brand-cyan);
+}
+
+.app-category-header,
+.app-category-add {
+  --theme-border-color: var(--app-border);
+  --theme-border-color: var(--app-border);
+  background: var(--app-panel);
+  color: var(--app-muted);
+}
+
+.app-category-toggle {
+  background: transparent;
+  color: inherit;
+}
+
+.app-category-collapse {
+  background: transparent;
+  color: inherit;
+}
+
+.app-drag-preview {
+  --theme-border-color: var(--app-muted);
+  background: var(--app-panel);
+  color: var(--app-fg);
+}
+
+.app-order-handle,
+.app-category-add button,
+.app-category-new-room,
+.app-category-actions > summary {
+  background: transparent;
+  color: var(--app-muted);
+}
+
+.app-order-handle {
+  color: var(--app-fg);
+}
+
+.app-category-add button {
+  --theme-border-color: #004ca8;
+  background: #004ca8;
+  color: #fff;
+}
+
+.app-category-add button:hover {
+  background: #006f84;
+  color: #fff;
+}
+
+.app-category-new-room {
+  color: var(--app-fg);
+}
+
+.app-category-new-room:hover {
+  background: var(--app-surface);
+}
+
+.app-category-new-room:focus-visible {
+  --theme-focus-color: var(--brand-cyan);
+}
+
+.app-category-actions > summary:hover,
+.app-order-handle:not([aria-disabled='true']):hover {
+  background: var(--app-surface);
+  color: var(--app-fg);
+}
+
+.app-category-actions-menu {
+  --theme-border-color: var(--app-border);
+  background: var(--app-surface);
+  --theme-shadow-color: rgba(0, 0, 0, 0.2);
+}
+
+.app-category-actions-menu button {
+  background: transparent;
+  color: var(--app-fg);
+}
+
+.app-category-actions-menu button:hover:not(:disabled) {
+  background: var(--app-panel);
+}
+
+.app-category-order-submenu label:hover {
+  background: var(--app-panel);
+}
+
+.app-category-order-submenu {
+  --theme-border-color: var(--app-border);
+  background: var(--app-surface);
+  color: var(--app-fg);
+  --theme-shadow-color: rgba(0, 0, 0, 0.2);
+}
+
+.app-category-order-submenu label:has(input:focus-visible) {
+  --theme-focus-color: var(--brand-cyan);
+}
+
+.app-hidden-room {
+  color: var(--app-muted);
+}

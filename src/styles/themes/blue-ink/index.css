@@ -1,0 +1,18 @@
+/* Load after ../../defaults/index.css; family colors never own panel geometry. */
+@import './colors/modes.css';
+@import './colors/surfaces.css';
+@import './colors/authentication.css';
+@import './colors/navigation.css';
+@import './colors/controls.css';
+@import './colors/conversations.css';
+@import './colors/overlays.css';
+
+/* Paired color files supply border, focus and shadow colors for these shapes. */
+@import './shape/authentication.css';
+@import './shape/workspace.css';
+@import './shape/navigation.css';
+@import './shape/controls.css';
+@import './shape/conversations.css';
+@import './shape/overlays.css';
+@import './shape/server-rail.css';
+@import './typography.css';

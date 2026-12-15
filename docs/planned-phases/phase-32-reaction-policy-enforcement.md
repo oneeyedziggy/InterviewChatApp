@@ -1,6 +1,6 @@
 # Phase 32: Policy enforcement and rollout
 
-**Prerequisite:** [Phase 31](./phase-31-reaction-policy-editors.md). Follow the [shared gate](./phase-24-reactions-contract.md#standard-phase-completion-gate).
+**Prerequisite:** [Phase 31](INDEX.md#phase-31). Follow the [shared gate](INDEX.md#phase-24--standard-phase-completion-gate).
 
 ## Implement and verify
 

@@ -6,11 +6,14 @@ import {
   MobilePanelHeader,
   VerticalResizableSections,
 } from './LayoutPrimitives';
-import { useHomePresence } from '../../contexts/home/useHomePageSelectors';
+import {
+  useHomePresence,
+  useHomeRooms,
+} from '../../contexts/home/useHomePageSelectors';
 import { withBasePath } from '@/utils/appPaths';
-import { InviteDialog } from '../InviteDialog';
 import { AppModal } from '../AppModal';
 import { useState } from 'react';
+import { getRoomIdByName } from '../../utils/identityMap';
 
 const BUILD_STAMP = process.env.NEXT_PUBLIC_BUILD_STAMP ?? 'unknown-build';
 const rightSidebarSectionTitleStyle = {
@@ -26,6 +29,7 @@ export const HomeRightPanel = () => {
   const [keyTransferUser, setKeyTransferUser] = useState<string | null>(null);
   const [keyTransferPassword, setKeyTransferPassword] = useState('');
   const [isKeyTransferPending, setIsKeyTransferPending] = useState(false);
+  const { socket } = useHomeRooms();
   const {
     username,
     loggedInUsers,
@@ -41,6 +45,10 @@ export const HomeRightPanel = () => {
     handleVoteJoin,
     handleLogout,
   } = useHomePresence();
+  const currentRoomId =
+    currentRoom && !currentRoom.startsWith('@dmid:')
+      ? getRoomIdByName(currentRoom)
+      : undefined;
 
   return (
     <SidePanel aria-label="Users, logout, and additional info panel">
@@ -62,17 +70,6 @@ export const HomeRightPanel = () => {
                 </div>
                 <ThemeToggleStretch compact />
               </div>
-              <div>
-                <div
-                  style={{
-                    ...rightSidebarSectionTitleStyle,
-                    marginBottom: '5px',
-                  }}
-                >
-                  Invites
-                </div>
-                <InviteDialog />
-              </div>
             </div>
             <div
               style={{ ...rightSidebarSectionTitleStyle, marginBottom: '2px' }}
@@ -85,6 +82,9 @@ export const HomeRightPanel = () => {
               activeUsers={activeUsers}
               userLastSeen={userLastSeen}
               blockedUsers={blockedUsers}
+              currentRoomId={currentRoomId}
+              currentRoomLabel={currentRoom}
+              socket={socket}
               onMessageUser={handleMessageUser}
               onSendPublicKey={(user) => {
                 setKeyTransferPassword('');

@@ -32,7 +32,11 @@ export type HomeRoomsContextValue = {
   renameCategory: (categoryId: string, label: string) => Promise<void>;
   deleteCategory: (categoryId: string, destinationId: string) => Promise<void>;
   reorderCategory: (categoryId: string, beforeId?: string) => Promise<void>;
-  reorderCategoryRoom: (categoryId: string, roomId: string, beforeId?: string) => Promise<void>;
+  reorderCategoryRoom: (
+    categoryId: string,
+    roomId: string,
+    beforeId?: string,
+  ) => Promise<void>;
   roomList: string[];
   leftRooms: Set<string>;
   roomNotifications: Record<string, number>;
@@ -42,7 +46,10 @@ export type HomeRoomsContextValue = {
   setNewRoomName: (roomName: string) => void;
   hideRoom: (room: string) => void;
   showRoom: (room: string) => void;
-  makeNewRoom: (display?: RoomDisplayChoice, category?: RoomCategorySelection) => void | Promise<void>;
+  makeNewRoom: (
+    display?: RoomDisplayChoice,
+    category?: RoomCategorySelection,
+  ) => void | Promise<void>;
 };
 
 export type HomeComposerContextValue = {

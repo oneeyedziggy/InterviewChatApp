@@ -1,7 +1,7 @@
 # Phase 13a: Capability foundation and enforcement
 
-> **Overview:** [phase 13](./phase-13-permissions-and-roles.md). **Depends on:** [12a ownership foundation](./phase-12a-ownership-foundation.md) and the existing [category feature](./%5BCOMPLETE%5D%20phase-01e-advanced-category-management.md).
-> **Unblocks:** [14a authority proof](./phase-14a-authority-proof.md), [13b permission editors](./phase-13b-permission-editors.md), and [16a membership foundation](./phase-16a-membership-foundation.md).
+> **Overview:** [phase 13](INDEX.md#phase-13). **Depends on:** [12a ownership foundation](INDEX.md#phase-12a) and the existing [category feature](INDEX.md#phase-01e).
+> **Unblocks:** [14a authority proof](INDEX.md#phase-14a), [13b permission editors](INDEX.md#phase-13b), and [16a membership foundation](INDEX.md#phase-16a).
 
 ## Scope
 
@@ -13,7 +13,7 @@
 - For configurable capabilities, same-scope explicit denies win; explicit room policy overrides inherited server policy, otherwise the server decision applies. Owners bypass ordinary role denies only within scope. Delegates cannot self-escalate, broaden scope, edit protected owner seats, or exceed their delegation ceiling.
 - Define distinct capabilities for own-message edits/deletes, moderating another user's room messages, invites, member removal, room settings/visibility, room creation/deletion/restoration, category management, roles, and server operations. Moderation never authorizes impersonated edits.
 - Server owners and designated server-wide moderators have individually configurable moderation powers. Room-only moderation never implies server-wide `room.create`.
-- Do not expose governance policies or implement a generic workflow engine. Reserve a typed policy seam for the later [phase 37 workshop](./phase-37-governance-and-voting.md); a requested room creation still needs a real `room.create` grant.
+- Do not expose governance policies or implement a generic workflow engine. Reserve a typed policy seam for the later [phase 37 workshop](INDEX.md#phase-37); a requested room creation still needs a real `room.create` grant.
 
 ## Acceptance
 

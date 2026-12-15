@@ -1,6 +1,6 @@
 # Phase 31: Layered policy editors
 
-**Prerequisite:** [Phase 30](./phase-30-reaction-policy-model-and-storage.md). Follow the [shared gate](./phase-24-reactions-contract.md#standard-phase-completion-gate). Keep incomplete policy controls gated.
+**Prerequisite:** [Phase 30](INDEX.md#phase-30). Follow the [shared gate](INDEX.md#phase-24--standard-phase-completion-gate). Keep incomplete policy controls gated.
 
 ## Implement
 

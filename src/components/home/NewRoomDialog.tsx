@@ -29,7 +29,10 @@ export const NewRoomDialog = ({
   setRoomName: (name: string) => void;
   roomList: string[];
   onClose: () => void;
-  onCreate: (choice: RoomDisplayChoice, category: RoomCategorySelection) => void | Promise<void>;
+  onCreate: (
+    choice: RoomDisplayChoice,
+    category: RoomCategorySelection,
+  ) => void | Promise<void>;
   roomOrganization: RoomOrganization | undefined;
 }) => {
   const [choices, setChoices] = useState<readonly PluginManifest[]>([
@@ -39,13 +42,18 @@ export const NewRoomDialog = ({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const nameInput = useRef<HTMLInputElement>(null);
-  const category = roomOrganization?.categories.find(item => item.id === categoryId);
+  const category = roomOrganization?.categories.find(
+    (item) => item.id === categoryId,
+  );
   const normalizedName = normalizeRoomName(roomName);
-  const roomNameExists = normalizedName !== '' &&
-    roomList.some(room => normalizeRoomName(room) === normalizedName);
+  const roomNameExists =
+    normalizedName !== '' &&
+    roomList.some((room) => normalizeRoomName(room) === normalizedName);
   const showDuplicateName = roomNameExists && !busy;
   const lengthError = nameLengthError(roomName, 'Room name');
-  const validationError = lengthError || (showDuplicateName ? 'A room with that name already exists.' : '');
+  const validationError =
+    lengthError ||
+    (showDuplicateName ? 'A room with that name already exists.' : '');
   useEffect(() => {
     if (!categoryId) return;
     nameInput.current?.focus();
@@ -103,22 +111,34 @@ export const NewRoomDialog = ({
         `${choice.id}:${choice.artifactDigest}` === selected ||
         choice.id === selected,
     );
-    if (!manifest || busy || !categoryId || !category || !roomOrganization ||
-        !normalizedName || roomNameExists || lengthError) return;
+    if (
+      !manifest ||
+      busy ||
+      !categoryId ||
+      !category ||
+      !roomOrganization ||
+      !normalizedName ||
+      roomNameExists ||
+      lengthError
+    )
+      return;
     setBusy(true);
     try {
-      await onCreate({
-        moduleId: manifest.id,
-        moduleDigest: manifest.artifactDigest,
-        ...(manifest.id === 'chat-game@1'
-          ? {
-              params: {
-                seed: crypto.getRandomValues(new Uint32Array(1))[0],
-                generatorVersion: 1,
-              },
-            }
-          : {}),
-      }, { categoryId, revision: roomOrganization.revision });
+      await onCreate(
+        {
+          moduleId: manifest.id,
+          moduleDigest: manifest.artifactDigest,
+          ...(manifest.id === 'chat-game@1'
+            ? {
+                params: {
+                  seed: crypto.getRandomValues(new Uint32Array(1))[0],
+                  generatorVersion: 1,
+                },
+              }
+            : {}),
+        },
+        { categoryId, revision: roomOrganization.revision },
+      );
       close();
     } catch (reason) {
       setError(
@@ -149,7 +169,14 @@ export const NewRoomDialog = ({
           <button
             type="button"
             className="app-primary-button"
-            disabled={busy || !category || !roomOrganization || !normalizedName || roomNameExists || !!lengthError}
+            disabled={
+              busy ||
+              !category ||
+              !roomOrganization ||
+              !normalizedName ||
+              roomNameExists ||
+              !!lengthError
+            }
             onClick={() => void create()}
           >
             Create room
@@ -157,24 +184,41 @@ export const NewRoomDialog = ({
         </>
       }
     >
-      <p className="app-new-room-category">Category: <strong>{category?.label || 'Category unavailable'}</strong></p>
-      {!category && <p className="app-auth-error" role="alert">This category is no longer available. Close this dialog and choose another category.</p>}
+      <p className="app-new-room-category">
+        Category: <strong>{category?.label || 'Category unavailable'}</strong>
+      </p>
+      {!category && (
+        <p className="app-auth-error" role="alert">
+          This category is no longer available. Close this dialog and choose
+          another category.
+        </p>
+      )}
       <label className="app-dialog-field" htmlFor="new-room-name">
         <span className="app-auth-label">Room name</span>
-        <input ref={nameInput} id="new-room-name" className="app-text-input" value={roomName} disabled={busy}
-          autoFocus autoComplete="off" aria-invalid={!!validationError}
+        <input
+          ref={nameInput}
+          id="new-room-name"
+          className="app-text-input"
+          value={roomName}
+          disabled={busy}
+          autoFocus
+          autoComplete="off"
+          aria-invalid={!!validationError}
           aria-describedby={validationError ? 'new-room-name-error' : undefined}
-          onChange={event => setRoomName(event.target.value)}
-          onKeyDown={event => {
+          onChange={(event) => setRoomName(event.target.value)}
+          onKeyDown={(event) => {
             if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
               event.preventDefault();
               void create();
             }
-          }} />
+          }}
+        />
       </label>
-      {validationError && <p id="new-room-name-error" className="app-auth-error" role="alert">
-        {validationError}
-      </p>}
+      {validationError && (
+        <p id="new-room-name-error" className="app-auth-error" role="alert">
+          {validationError}
+        </p>
+      )}
       <fieldset className="app-room-type-options" disabled={busy}>
         <legend className="app-auth-label">Room type</legend>
         {choices.map((manifest) => (
@@ -196,7 +240,11 @@ export const NewRoomDialog = ({
           </label>
         ))}
       </fieldset>
-      {error && <p className="app-auth-error" role="status">{error}</p>}
+      {error && (
+        <p className="app-auth-error" role="status">
+          {error}
+        </p>
+      )}
     </AppModal>
   );
 };

@@ -33,6 +33,7 @@ describe('userSettings', () => {
     );
     expect(stored.alice.blocked).toBe(true);
     expect(stored.alice.blockedBy).toEqual(['carol']);
+    expect(userSettings.hasKnownBlockReport('alice')).toBe(true);
     expect(userSettings.getBlockedUsers()).toEqual(['alice']);
     expect(userSettings.getBlockedUserExportsForCurrentUser()).toEqual({
       alice: { blockedBy: ['carol'], blockedAt: expect.any(Number) },
@@ -41,6 +42,7 @@ describe('userSettings', () => {
     const blockedAt = userSettings.unblockUser('alice');
     expect(typeof blockedAt).toBe('number');
     expect(userSettings.isUserBlocked('alice')).toBe(false);
+    expect(userSettings.hasKnownBlockReport('alice')).toBe(false);
     expect(userSettings.getBlockedUsers()).toEqual([]);
   });
 
@@ -54,6 +56,7 @@ describe('userSettings', () => {
 
     expect(userSettings.isUserBlocked('bob')).toBe(true);
     expect(userSettings.getBlockedUsers()).toEqual(['bob']);
+    expect(userSettings.hasKnownBlockReport('bob')).toBe(true);
   });
 
   it('handles malformed entries and empty usernames safely', async () => {
@@ -72,6 +75,7 @@ describe('userSettings', () => {
     expect(userSettings.isUserBlocked('')).toBe(false);
     expect(userSettings.isUserBlocked('alice')).toBe(false);
     expect(userSettings.isUserBlocked('bob')).toBe(false);
+    expect(userSettings.hasKnownBlockReport('bob')).toBe(true);
     expect(userSettings.getBlockedUsers()).toEqual([]);
     expect(userSettings.getBlockedUserExportsForCurrentUser()).toEqual({});
   });

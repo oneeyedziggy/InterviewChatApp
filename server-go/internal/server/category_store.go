@@ -34,6 +34,8 @@ type RegularRoomCreation struct {
 	CategoryID         string
 	ExpectedRevision   *int64
 	Display            *RoomDisplay
+	CreatorUserID      string
+	ServerID           string
 }
 
 var (
@@ -203,6 +205,23 @@ func (s *SQLiteStore) CreateRegularRoom(room RegularRoomCreation) (RoomOrganizat
 		}
 		if err := saveRoomDisplay(tx, *room.Display); err != nil {
 			return RoomOrganization{}, fmt.Errorf("%w: %v", errRoomDisplay, err)
+		}
+	}
+	if room.CreatorUserID != "" {
+		if _, err := tx.Exec(`INSERT INTO room_owners(room_id,user_id,explicit_owner,granted_at) VALUES(?,?,1,?)`,
+			room.RoomID, room.CreatorUserID, time.Now().UnixMilli()); err != nil {
+			return RoomOrganization{}, fmt.Errorf("create room owner: %w", err)
+		}
+		eventID := uuid.NewString()
+		previousJSON, _ := ownersJSON(nil)
+		newJSON, _ := ownersJSON([]string{room.CreatorUserID})
+		serverID := room.ServerID
+		if serverID == "" {
+			serverID = "default"
+		}
+		if _, err := tx.Exec(`INSERT INTO ownership_events(event_id,action,scope,server_id,room_id,actor_id,previous_owners_json,new_owners_json,timestamp)
+			VALUES(?,?,?,?,?,?,?,?,?)`, eventID, "bootstrap", "room", serverID, room.RoomID, room.CreatorUserID, previousJSON, newJSON, time.Now().UnixMilli()); err != nil {
+			return RoomOrganization{}, fmt.Errorf("record room ownership: %w", err)
 		}
 	}
 	organization, err := loadRoomOrganization(tx)

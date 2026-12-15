@@ -15,8 +15,12 @@ mkdir -p "$TEST_DIR/tools" "$TEST_DIR/server-go" "$TEST_DIR/out" "$TEST_DIR/bin"
   "$TEST_DIR/dist" "$TEST_DIR/public/mls-wasm" "$TEST_DIR/mls-wasm/pkg" \
   "$TEST_DIR/mls-wasm/target" "$TEST_DIR/node_modules/.cache/rspack" \
   "$TEST_DIR/node_modules/.cache/.swc" "$TEST_DIR/node_modules/.cache/jiti" \
-  "$TEST_DIR/src/modules"
+  "$TEST_DIR/src/modules" "$TEST_DIR/scripts" "$TEST_DIR/docs/planned-phases" "$TEST_DIR/docs/complete"
 cp "$ROOT/buildDeployArtifact.sh" "$TEST_DIR/buildDeployArtifact.sh"
+cp "$ROOT/scripts/check-plan-links.mjs" "$TEST_DIR/scripts/check-plan-links.mjs"
+printf '# Registry\n\n## phase-01\n\nStatus: complete\nFile: [Example](../complete/phase-01-example.md)\n' \
+  > "$TEST_DIR/docs/planned-phases/INDEX.md"
+printf '# Example\n' > "$TEST_DIR/docs/complete/phase-01-example.md"
 printf '{}\n' > "$TEST_DIR/package.json"
 printf 'module fixture\n' > "$TEST_DIR/server-go/go.mod"
 printf 'tracked release\n' > "$TEST_DIR/src/modules/bundled-releases.json"
@@ -61,6 +65,21 @@ if bash "$TEST_DIR/buildDeployArtifact.sh" --unknown > /dev/null 2>&1; then
   exit 1
 fi
 [[ -f "$TEST_DIR/out/old" && -f "$TEST_DIR/dist/deploy.tar.gz" ]]
+printf '[Missing](docs/planned-phases/INDEX.md#unknown)\n' > "$TEST_DIR/README.md"
+if bash "$TEST_DIR/buildDeployArtifact.sh" < /dev/null > "$TEST_DIR/check.log" 2>&1; then
+  echo 'Expected invalid links to stop a noninteractive build' >&2
+  exit 1
+fi
+grep -q 'noninteractive builds stop' "$TEST_DIR/check.log"
+[[ -f "$TEST_DIR/out/old" && -f "$TEST_DIR/dist/deploy.tar.gz" ]]
+printf '[Example](docs/planned-phases/INDEX.md#phase-01)\n' > "$TEST_DIR/README.md"
+mv "$TEST_DIR/scripts/check-plan-links.mjs" "$TEST_DIR/scripts/check-plan-links.saved"
+if bash "$TEST_DIR/buildDeployArtifact.sh" < /dev/null > /dev/null 2>&1; then
+  echo 'Expected a missing checker to stop the build' >&2
+  exit 1
+fi
+mv "$TEST_DIR/scripts/check-plan-links.saved" "$TEST_DIR/scripts/check-plan-links.mjs"
+[[ -f "$TEST_DIR/out/old" && -f "$TEST_DIR/dist/deploy.tar.gz" ]]
 mv "$TEST_DIR/package.json" "$TEST_DIR/package.saved"
 if bash "$TEST_DIR/buildDeployArtifact.sh" > /dev/null 2>&1; then
   echo 'Expected a missing package manifest to stop the build' >&2
@@ -77,6 +96,8 @@ fi
 bash "$TEST_DIR/buildDeployArtifact.sh" > /dev/null
 [[ -f "$TEST_DIR/dist/deploy.tar.gz" && -f "$TEST_DIR/mls-wasm/target/cache" ]]
 [[ -f "$TEST_DIR/node_modules/.cache/jiti/cache" && -f "$TEST_DIR/src/modules/bundled-releases.json" ]]
+bash "$TEST_DIR/buildDeployArtifact.sh" > "$TEST_DIR/check.log"
+[[ "$(grep -c 'Plan/documentation links passed' "$TEST_DIR/check.log")" == 1 ]]
 
 bash "$TEST_DIR/buildDeployArtifact.sh" --clean-cache > /dev/null
 [[ -f "$TEST_DIR/dist/deploy.tar.gz" && -d "$TEST_DIR/node_modules" ]]

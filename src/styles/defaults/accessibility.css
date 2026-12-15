@@ -1,0 +1,59 @@
+.app-composer-input-wrap .app-composer-textarea:focus {
+  outline: none;
+}
+
+.app-select:focus-visible,
+.app-order-handle:focus-visible,
+.app-category-add button:focus-visible,
+.app-category-collapse:focus-visible,
+.app-category-actions > summary:focus-visible {
+  outline: 2px solid var(--theme-focus-color);
+  outline-offset: 1px;
+}
+
+.app-sort-pill-indicator {
+  transition: transform 160ms ease;
+}
+
+.app-sort-pill input:focus-visible + span {
+  outline: 2px solid var(--theme-focus-color);
+  outline-offset: -2px;
+  border-radius: 999px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-sort-pill-indicator {
+    transition: none;
+  }
+}
+
+.app-category-new-room:focus-visible {
+  outline: 2px solid var(--theme-focus-color);
+  outline-offset: 1px;
+}
+
+.app-category-order-submenu label:has(input:focus-visible) {
+  outline: 2px solid var(--theme-focus-color);
+  outline-offset: -2px;
+}
+
+.app-text-input:focus {
+  outline: 2px solid var(--theme-focus-color);
+  outline-offset: 1px;
+}
+
+.app-invite-copy:focus-visible,
+.app-invite-disclosure:focus-visible {
+  outline: 2px solid var(--theme-focus-color);
+  outline-offset: 2px;
+}
+
+.app-server-tab-menu-button:focus-visible {
+  outline: 2px solid var(--theme-focus-color);
+  outline-offset: 1px;
+}
+
+.app-plugin-directory button:focus-visible {
+  outline: 2px solid var(--theme-focus-color);
+  outline-offset: 2px;
+}

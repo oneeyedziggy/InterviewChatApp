@@ -12,6 +12,10 @@ Usage: ./buildDeployArtifact.sh [OPTIONS]
 
 Every build clears out, bin, dist/deploy.tar.gz and generated MLS output files.
 The existing deploy artifact is retained if dependency installation fails.
+Before install/cleanup, documentation links are checked once. Interactive failures
+offer safe docs/complete link autofix first. Declining autofix permits a separate
+proceed-anyway prompt; accepted fixes must pass revalidation or the build stops.
+Noninteractive failures and checker errors stop without edits or overrides.
 EOF
 }
 
@@ -35,6 +39,8 @@ if [ ! -f package.json ] || [ ! -f server-go/go.mod ]; then
   echo "Error: package.json and server-go/go.mod are required for a deployment build." >&2
   exit 1
 fi
+
+node scripts/check-plan-links.mjs --deploy
 
 for parent in public public/mls-wasm mls-wasm mls-wasm/pkg dist; do
   if [ -L "$parent" ]; then

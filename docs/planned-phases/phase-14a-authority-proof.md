@@ -1,6 +1,6 @@
 # Phase 14a: Revisioned authority history and proof
 
-> **Overview:** [phase 14](./phase-14-role-history-log.md). **Depends on:** [13a capability foundation](./phase-13a-capability-foundation.md).
+> **Overview:** [phase 14](INDEX.md#phase-14). **Depends on:** [13a capability foundation](INDEX.md#phase-13a).
 > **Unblocks:** moderator policy, consented-note distribution, temporary access, governance history, and Automerge policy verification.
 
 ## Scope

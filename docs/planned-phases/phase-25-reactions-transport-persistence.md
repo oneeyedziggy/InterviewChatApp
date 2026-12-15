@@ -1,6 +1,6 @@
 # Phase 25: Encrypted transport and persistence
 
-**Prerequisite:** [Phase 24](./phase-24-reactions-contract.md). Follow the [shared gate](./phase-24-reactions-contract.md#standard-phase-completion-gate). Keep user-facing reactions gated until synchronization and UI are ready.
+**Prerequisite:** [Phase 24](INDEX.md#phase-24). Follow the [shared gate](INDEX.md#phase-24--standard-phase-completion-gate). Keep user-facing reactions gated until synchronization and UI are ready.
 
 ## Implement
 

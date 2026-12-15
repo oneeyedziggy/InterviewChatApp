@@ -1,0 +1,74 @@
+.app-theme-storage-error {
+  display: block;
+}
+
+.app-select,
+.app-text-input.app-select {
+  min-width: 0;
+  appearance: auto;
+}
+
+.app-text-input {
+  width: 100%;
+}
+
+@keyframes app-on-auto-fill-start {
+  from {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+.app-text-input:-webkit-autofill {
+  animation-name: app-on-auto-fill-start;
+  animation-duration: 0.01s;
+}
+
+.app-primary-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.app-primary-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.app-secondary-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.app-secondary-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.app-theme-toggle-group {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  gap: 2px;
+}
+
+.app-theme-toggle-group--stretch {
+  display: flex;
+  width: 100%;
+}
+
+.app-theme-toggle-group--stretch .app-theme-toggle-option {
+  flex: 1 1 0;
+  min-width: 0;
+  text-align: center;
+}
+
+.app-theme-toggle-option {
+  cursor: pointer;
+}

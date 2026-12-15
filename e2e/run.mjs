@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const testArguments=process.argv.slice(2);
-const useExistingMls=testArguments.includes('--use-existing-mls');
+const testArguments = process.argv.slice(2);
+const useExistingMls = testArguments.includes('--use-existing-mls');
 const env = {
   ...process.env,
   APP_BASE_PATH: '',
@@ -24,14 +24,20 @@ function run(args, cwd = root) {
 const directory = await mkdtemp(join(tmpdir(), 'interview-chat-spa-build-'));
 let status;
 try {
-  if(run([join(root,'scripts/build-builtin-plugins.mjs')],root)!==0) throw new Error('Built-in plugin build failed');
+  if (run([join(root, 'scripts/build-builtin-plugins.mjs')], root) !== 0)
+    throw new Error('Built-in plugin build failed');
   // MLS assets only: reuse skips a fresh wrapper build, not the SPA build below.
-  if(useExistingMls) {
-    await access(join(root,'public/mls-wasm/chat_mls_wasm.js'));
-    const bytes=await readFile(join(root,'public/mls-wasm/chat_mls_wasm_bg.wasm'));
-    if(bytes.subarray(0,4).toString('hex')!=='0061736d') throw new Error('Invalid prebuilt MLS Wasm');
-    console.warn('E2E only: reusing existing MLS assets; fresh crypto-wrapper build is not verified.');
-    status=0;
+  if (useExistingMls) {
+    await access(join(root, 'public/mls-wasm/chat_mls_wasm.js'));
+    const bytes = await readFile(
+      join(root, 'public/mls-wasm/chat_mls_wasm_bg.wasm'),
+    );
+    if (bytes.subarray(0, 4).toString('hex') !== '0061736d')
+      throw new Error('Invalid prebuilt MLS Wasm');
+    console.warn(
+      'E2E only: reusing existing MLS assets; fresh crypto-wrapper build is not verified.',
+    );
+    status = 0;
   } else {
     status = run([join(root, 'scripts/build-mls-wasm.mjs')], root);
   }
@@ -57,7 +63,12 @@ try {
       process.platform === 'win32' ? 'junction' : 'dir',
     );
     status = run(
-      [join(root, 'node_modules/@rsbuild/core/bin/rsbuild.js'), 'build', '--logLevel', 'warn'],
+      [
+        join(root, 'node_modules/@rsbuild/core/bin/rsbuild.js'),
+        'build',
+        '--logLevel',
+        'warn',
+      ],
       directory,
     );
     if (status === 0) {
@@ -65,7 +76,9 @@ try {
       status = run([
         join(root, 'node_modules/@playwright/test/cli.js'),
         'test',
-        ...testArguments.filter(argument=>argument!=='--use-existing-mls'),
+        ...testArguments.filter(
+          (argument) => argument !== '--use-existing-mls',
+        ),
       ]);
     }
   }

@@ -1,14 +1,14 @@
 # Phase 20: Plugin iframe isolation
 
-> **Depends on:** [phase 08](./phase-08-refactor-socket-handlers.md). Can run in parallel with phases 09?19.
-> **Unblocks:** [phase 21](./phase-21-message-envelope-and-blocking-crypto.md), [phase 22](./phase-22-automerge-document-engine.md), [phase 38](./phase-38-webrtc-calls.md).
+> **Depends on:** [phase 08](INDEX.md#phase-08). Can run in parallel with phases 09?19.
+> **Unblocks:** [phase 21](INDEX.md#phase-21), [phase 22](INDEX.md#phase-22), [phase 38](INDEX.md#phase-38).
 > **Merged sources:** `plugin-plan.md`, `plugin-completion-plan.md`, `room-module-spec-v1.md` (all removed) and the iframe architecture from the platform integration plan.
 
 ## Goal
 
 Replace the QuickJS/WASM data-only render-tree runtime with **server-served plugin documents in sandboxed iframes on isolated plugin subdomains**, protected by a strong CSP and a run-first defensive prelude. This follows the `codeIsolationTest` `docs/sandbox-document-routing-plan.md` pattern. One bootstrap `postMessage` transfers a `MessagePort`; every later SDK call uses `MessageChannel`.
 
-This phase runs on **today's transport** (encrypted msg-v2 module events). It does not adopt Automerge ([phase 22](./phase-22-automerge-document-engine.md)) or the new envelope ([phase 21](./phase-21-message-envelope-and-blocking-crypto.md)). Keep the host contract asynchronous so those phases can swap the data plane without changing plugins.
+This phase runs on **today's transport** (encrypted msg-v2 module events). It does not adopt Automerge ([phase 22](INDEX.md#phase-22)) or the new envelope ([phase 21](INDEX.md#phase-21)). Keep the host contract asynchronous so those phases can swap the data plane without changing plugins.
 
 ## Deliverables
 
@@ -24,7 +24,7 @@ This phase runs on **today's transport** (encrypted msg-v2 module events). It do
    - lifecycle;
    - limits;
    - what is unsupported.
-3. **Isolated document serving.** Add a distinct host-validated document-serving surface on isolated plugin subdomains, plus deployment and DNS/TLS guidance (see [Go serving surface](#go-serving-surface)).
+3. **Isolated document serving.** Add a distinct host-validated document-serving surface on isolated plugin subdomains, plus deployment and DNS/TLS guidance (see [Go serving surface](INDEX.md#phase-20--go-serving-surface)).
 4. **Host bridge and SDK.**
    - Bootstrap once with exact frame binding, then use MessageChannel RPC.
    - The SDK is asynchronous and host-capability based.
@@ -168,6 +168,15 @@ Text remains the default room type. It runs as an isolated document that receive
 
 ## Release requirements carried over
 
+### Host-owned plugin UI
+
+- Add plugin enable/disable, consent, revoke, and security-status controls in the trusted app shell, never inside plugin code.
+- Offer contextual one-click installation/allow and upgrade/re-authorization. Users may explicitly opt into automatic enablement of future verified releases for a plugin; expose and allow revocation of this standing grant in trusted-shell settings.
+- A standing auto-update grant is scoped to the previously authorized plugin capabilities and data scope. Verify publisher identity and artifact digest before enabling an update. A release that fails verification or requests additional capabilities must fail closed or require an explicit new grant.
+- Disclose plaintext-release residual risk before grant and make unsupported/unvalidated configurations fail closed or require the selected informed-consent path.
+- Keep plugin installation, scope, room/release, and capability state visible and reversible.
+- Keep authoritative call/device, encryption, membership, composer, moderation, and presence indicators outside plugin control.
+
 These come from the removed plugin plans. Each is re-stated for the iframe model; QuickJS-specific mandates no longer apply.
 
 ### Host and trust boundaries
@@ -216,7 +225,7 @@ A React key alone is not enough.
   - No room-only or display-only records may remain.
   - This replaces the current compensation-only rollback.
 - **Late members:** follow the per-scope history policy in [README global invariants](./README.md#global-invariants). Under today's transport there is no pre-join module-event history unless explicitly granted. Phases 22?23 finalize this policy on Automerge.
-- Creator/admin upgrade proposals need a deterministic migration boundary and individual consent to new code. The upgrade UI stays deferred.
+- Creator/admin upgrade proposals need a deterministic migration boundary. New releases require individual consent unless the user explicitly opted into automatic enablement of future verified releases for that plugin. That opt-in never grants new capabilities or expands the authorized data scope; consent remains host-owned and revocable. The upgrade UI stays deferred to the scoped consent UI work.
 
 ### Publication, moderation and operations
 
@@ -246,11 +255,11 @@ A React key alone is not enough.
 
 ### Out of scope
 
-- WebRTC and camera/microphone ([phase 38](./phase-38-webrtc-calls.md));
+- WebRTC and camera/microphone ([phase 38](INDEX.md#phase-38));
 - server-side plugin execution;
 - plugin-driven raw message editing;
 - automatic consent;
-- cross-document navigation and cross-plugin services (deferred; see [phase 22](./phase-22-automerge-document-engine.md#deferred-follow-ups-and-conflicts)).
+- cross-document navigation and cross-plugin services (deferred; see [phase 22](INDEX.md#phase-22--deferred-follow-ups-and-conflicts)).
 
 ## Verification
 
@@ -291,6 +300,7 @@ No release until the open profile/FS/PCS and iframe plaintext-release choices ar
 ## Open gates
 
 - **Iframe plaintext-release policy (undecided):** (a) accept a documented residual risk and inform users before granting plaintext, or (b) withhold plaintext on unsupported or unvalidated configurations. Neither option implies returning to QuickJS.
+- Define the auto-update verification boundary, capability-change behavior, revocation effect on an already running release, and recovery after a failed update. Automatic enablement is limited to verified releases within the existing grant; it does not resolve the plaintext-release gate.
 - Exact parent/child CSP, worker denial, standard-header/prelude implementation and supported-browser evidence.
 
 ## Completion criteria

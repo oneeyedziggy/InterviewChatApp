@@ -1,6 +1,6 @@
 # Phase 16b: Invite-only room release
 
-> **Overview:** [phase 16](./phase-16-invite-only-rooms-and-membership.md). **Depends on:** [phase 11 menu placement](./phase-11-workspace-and-menu-organization.md), [12b ownership transfers](./phase-12b-ownership-transfers.md), [13a capability foundation](./phase-13a-capability-foundation.md), [14a authority proof](./phase-14a-authority-proof.md), [15a recipient metadata](./phase-15a-recipient-metadata.md), [15b scoped moderator policy](./phase-15b-scoped-moderator-policy.md), [15c consented notes](./phase-15c-consented-block-notes.md), and [16a membership foundation](./phase-16a-membership-foundation.md).
+> **Overview:** [phase 16](INDEX.md#phase-16). **Depends on:** [phase 11 menu placement](INDEX.md#phase-11), [12b ownership transfers](INDEX.md#phase-12b), [13a capability foundation](INDEX.md#phase-13a), [14a authority proof](INDEX.md#phase-14a), [15a recipient metadata](INDEX.md#phase-15a), [15b scoped moderator policy](INDEX.md#phase-15b), [15c consented notes](INDEX.md#phase-15c), and [16a membership foundation](INDEX.md#phase-16a).
 
 ## Scope
 

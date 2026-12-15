@@ -4,6 +4,7 @@ import {
   getAllLocalUsers,
   importSharedAccountPackage,
   loadStoredKeyMetadataForUser,
+  loadUserPublicKeyEntries,
   verifyDetachedTextSignature,
 } from './gpg';
 import { encryptPrivateKeyWithPassword } from './crypto/privateKeyEnvelope';
@@ -63,6 +64,42 @@ describe('shared account import', () => {
     expect(localStorage.getItem('gpg_session_id')).toBe('recipient-session');
     expect(Object.values(localStorage)).not.toContain('sender-private-key');
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('reports an account import that cannot store a plaintext private key', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      importSharedAccountPackage('recipient', {
+        username: 'sender',
+        privateKey: 'unencrypted-private-key',
+        publicKey: 'sender-public-key',
+        serverPublicKey: 'server-public-key',
+      });
+
+      await vi.waitFor(() => {
+        expect(warn).toHaveBeenCalledWith(
+          '[GPG] Skipped shared account private key import because encrypted storage now requires a password:',
+          expect.any(Error),
+        );
+      });
+      expect(loadStoredKeyMetadataForUser('sender')).toBeNull();
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('reports malformed stored public-key data', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      localStorage.setItem('gpg_user_public_keys', '{');
+      expect(loadUserPublicKeyEntries()).toBeNull();
+      expect(error).toHaveBeenCalledWith(
+        '[GPG] ✗ Failed to parse user public keys:',
+        expect.any(SyntaxError),
+      );
+    } finally {
+      error.mockRestore();
+    }
   });
 });
 

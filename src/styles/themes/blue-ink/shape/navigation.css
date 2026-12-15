@@ -1,0 +1,95 @@
+.app-category-sort {
+  margin: 0;
+  border: 0;
+  padding: 4px 6px;
+}
+
+.app-category-sort legend {
+  padding: 0 0 3px;
+}
+
+.app-sort-pill {
+  border: 1px solid var(--theme-border-color);
+  border-radius: 999px;
+}
+
+.app-sort-pill-indicator {
+  border-radius: 999px;
+}
+
+.app-sort-pill label span {
+  padding: 6px 1px;
+}
+
+.app-categories-heading {
+  padding: 4px 8px;
+}
+
+.app-categories-heading h2 {
+  margin: 0;
+}
+
+.app-category-header,
+.app-category-add {
+  border-top: 1px solid var(--theme-border-color);
+  border-bottom: 1px solid var(--theme-border-color);
+}
+
+.app-category-toggle {
+  border: 0;
+  padding: 6px 8px;
+}
+
+.app-category-collapse {
+  border: 0;
+  padding: 6px 8px;
+}
+
+.app-drag-preview {
+  border: 1px dashed var(--theme-border-color);
+  padding: 6px 10px;
+}
+
+.app-order-handle,
+.app-category-add button,
+.app-category-new-room,
+.app-category-actions > summary {
+  border: 0;
+  border-radius: 4px;
+}
+
+.app-category-add {
+  padding: 2px 6px 2px 10px;
+}
+
+.app-category-add button {
+  border: 1px solid var(--theme-border-color);
+}
+
+.app-category-actions-menu {
+  border: 1px solid var(--theme-border-color);
+  border-radius: 6px;
+  box-shadow: 0 8px 20px var(--theme-shadow-color);
+}
+
+.app-category-actions-menu button {
+  border: 0;
+  padding: 8px 10px;
+}
+
+.app-category-order-submenu {
+  margin: 0;
+  border: 1px solid var(--theme-border-color);
+  border-radius: 6px;
+  box-shadow: 0 8px 20px var(--theme-shadow-color);
+  padding: 4px;
+}
+
+.app-category-order-submenu label {
+  border-radius: 4px;
+  padding: 7px 6px;
+}
+
+.app-hidden-room-show {
+  padding: 3px 6px;
+}

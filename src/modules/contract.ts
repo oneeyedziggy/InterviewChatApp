@@ -25,7 +25,7 @@ export type PluginManifest = Readonly<{
   artifactEncoding: 'gzip';
   permissions: readonly PluginPermission[];
   externalChat?: ExternalChatMode;
-  eventKinds?: readonly Readonly<{ kind:string; ephemeral:boolean }>[];
+  eventKinds?: readonly Readonly<{ kind: string; ephemeral: boolean }>[];
 }>;
 
 export type PluginContext = Readonly<{
@@ -46,7 +46,13 @@ export type DisplayMessage = Readonly<{
 
 export type PluginReceipt =
   | Readonly<{ type: 'messages'; messages: readonly DisplayMessage[] }>
-  | Readonly<{ type: 'event'; id: string; authorId: string; kind: string; payload: unknown }>
+  | Readonly<{
+      type: 'event';
+      id: string;
+      authorId: string;
+      kind: string;
+      payload: unknown;
+    }>
   | Readonly<{ type: 'reset' }>;
 
 export type PluginHostApi = Readonly<{
@@ -57,11 +63,21 @@ export type PluginHostApi = Readonly<{
 const pluginIdPattern = /^[a-z0-9][a-z0-9-]{0,47}@[1-9][0-9]{0,2}$/;
 const artifactDigestPattern = /^[a-f0-9]{64}$/;
 const fields = new Set([
-  'specVersion', 'id', 'kind', 'displayName', 'artifactDigest', 'artifactEncoding', 'permissions', 'externalChat', 'eventKinds',
+  'specVersion',
+  'id',
+  'kind',
+  'displayName',
+  'artifactDigest',
+  'artifactEncoding',
+  'permissions',
+  'externalChat',
+  'eventKinds',
 ]);
 
 export const isArtifactDigest = (value: unknown): value is string =>
-  typeof value === 'string' && value.length === 64 && artifactDigestPattern.test(value);
+  typeof value === 'string' &&
+  value.length === 64 &&
+  artifactDigestPattern.test(value);
 
 export const parsePluginManifest = (value: unknown): PluginManifest => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
@@ -73,25 +89,34 @@ export const parsePluginManifest = (value: unknown): PluginManifest => {
   }
   if (
     manifest.specVersion !== PLUGIN_SPEC_VERSION ||
-    typeof manifest.id !== 'string' || manifest.id.trim() !== manifest.id ||
+    typeof manifest.id !== 'string' ||
+    manifest.id.trim() !== manifest.id ||
     !pluginIdPattern.test(manifest.id) ||
     (manifest.kind !== 'display' && manifest.kind !== 'content-transform') ||
     typeof manifest.displayName !== 'string' ||
-    manifest.displayName.trim().length === 0 || Array.from(manifest.displayName).length > 80 ||
-    !isArtifactDigest(manifest.artifactDigest) || manifest.artifactEncoding !== 'gzip'
+    manifest.displayName.trim().length === 0 ||
+    Array.from(manifest.displayName).length > 80 ||
+    !isArtifactDigest(manifest.artifactDigest) ||
+    manifest.artifactEncoding !== 'gzip'
   ) {
     throw new Error('Invalid plugin manifest identity or version');
   }
   if (
     !Array.isArray(manifest.permissions) ||
-    manifest.permissions.some((permission) =>
-      !PLUGIN_PERMISSIONS.includes(permission as PluginPermission)) ||
+    manifest.permissions.some(
+      (permission) =>
+        !PLUGIN_PERMISSIONS.includes(permission as PluginPermission),
+    ) ||
     new Set(manifest.permissions).size !== manifest.permissions.length
   ) {
     throw new Error('Invalid plugin permissions');
   }
   if (manifest.kind === 'display') {
-    if (!['visible', 'collapsible', 'hidden'].includes(manifest.externalChat as string)) {
+    if (
+      !['visible', 'collapsible', 'hidden'].includes(
+        manifest.externalChat as string,
+      )
+    ) {
       throw new Error('Display plugins must declare externalChat');
     }
   } else if (
@@ -102,20 +127,34 @@ export const parsePluginManifest = (value: unknown): PluginManifest => {
   ) {
     throw new Error('Invalid content-transform capabilities');
   }
-  let eventKinds: { kind:string; ephemeral:boolean }[] | undefined;
+  let eventKinds: { kind: string; ephemeral: boolean }[] | undefined;
   if (manifest.permissions.includes('room:events')) {
-    if (!Array.isArray(manifest.eventKinds) || manifest.eventKinds.length === 0 || manifest.eventKinds.length > 32) {
+    if (
+      !Array.isArray(manifest.eventKinds) ||
+      manifest.eventKinds.length === 0 ||
+      manifest.eventKinds.length > 32
+    ) {
       throw new Error('Plugin must declare bounded eventKinds');
     }
     eventKinds = manifest.eventKinds.map((value: unknown) => {
-      if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid event kind');
-      const event = value as Record<string,unknown>;
-      if (Object.keys(event).length !== 2 || typeof event.kind !== 'string' ||
-          !/^[a-z][a-z0-9:-]{0,63}$/.test(event.kind) || event.kind.trim() !== event.kind ||
-          event.kind.startsWith('host:') || typeof event.ephemeral !== 'boolean') throw new Error('Invalid event kind');
-      return Object.freeze({ kind:event.kind, ephemeral:event.ephemeral });
+      if (!value || typeof value !== 'object' || Array.isArray(value))
+        throw new Error('Invalid event kind');
+      const event = value as Record<string, unknown>;
+      if (
+        Object.keys(event).length !== 2 ||
+        typeof event.kind !== 'string' ||
+        !/^[a-z][a-z0-9:-]{0,63}$/.test(event.kind) ||
+        event.kind.trim() !== event.kind ||
+        event.kind.startsWith('host:') ||
+        typeof event.ephemeral !== 'boolean'
+      )
+        throw new Error('Invalid event kind');
+      return Object.freeze({ kind: event.kind, ephemeral: event.ephemeral });
     });
-    if (new Set(eventKinds.map(event => event.kind)).size !== eventKinds.length) throw new Error('Duplicate event kinds');
+    if (
+      new Set(eventKinds.map((event) => event.kind)).size !== eventKinds.length
+    )
+      throw new Error('Duplicate event kinds');
   } else if (manifest.eventKinds !== undefined) {
     throw new Error('Event kinds require room:events permission');
   }
@@ -130,15 +169,16 @@ export const parsePluginManifest = (value: unknown): PluginManifest => {
     ...(manifest.kind === 'display'
       ? { externalChat: manifest.externalChat as ExternalChatMode }
       : {}),
-    ...(eventKinds ? { eventKinds:Object.freeze(eventKinds) } : {}),
+    ...(eventKinds ? { eventKinds: Object.freeze(eventKinds) } : {}),
   });
 };
 
-export const pluginContextKey = (context: PluginContext): string => JSON.stringify([
-  context.serverId,
-  context.accountId,
-  context.sessionGeneration,
-  context.roomId,
-  context.artifactDigest,
-  context.grantGeneration,
-]);
+export const pluginContextKey = (context: PluginContext): string =>
+  JSON.stringify([
+    context.serverId,
+    context.accountId,
+    context.sessionGeneration,
+    context.roomId,
+    context.artifactDigest,
+    context.grantGeneration,
+  ]);

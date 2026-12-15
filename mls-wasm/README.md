@@ -1,6 +1,6 @@
 # Browser MLS wrapper
 
-This directory is MLS-only. See the [app integration and file inventory](../docs/planned-phases/%5BDEFERRED%5D%20mls-implementation-status.md).
+This directory is MLS-only. See the [app integration and file inventory](../docs/planned-phases/INDEX.md#mls-status).
 
 This crate and its application integration are **incomplete and are not used
 for application messages**. The client now provisions a browser device,

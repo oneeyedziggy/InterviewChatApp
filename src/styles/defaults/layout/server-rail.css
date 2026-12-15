@@ -1,0 +1,236 @@
+.app-server-tabs-panel {
+  position: fixed;
+  z-index: 1500;
+  top: 12px;
+  bottom: 12px;
+  left: 12px;
+  display: flex;
+  width: 196px;
+  min-height: 0;
+  flex-direction: column;
+  gap: 10px;
+  margin-right: 0;
+}
+
+.app-server-tabs-panel--collapsed {
+  width: 52px;
+}
+
+.app-server-tabs-toggle,
+.app-server-tab {
+  position: relative;
+  display: flex;
+  min-height: 38px;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  border: 1px solid var(--theme-border-color);
+  border-radius: 7px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.app-server-tabs-toggle {
+  align-self: flex-end;
+  min-height: 30px;
+  width: 30px;
+}
+
+.app-server-tabs-list {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  flex-direction: column;
+  gap: 7px;
+  overflow-y: auto;
+}
+
+.app-server-tab-row {
+  position: relative;
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  flex: 0 0 auto;
+}
+
+.app-server-tab-row:not(.app-server-tab-row--active) {
+  margin-right: 4px;
+}
+
+.app-server-tab {
+  width: 100%;
+  min-width: 0;
+  flex: 1 1 auto;
+  justify-content: flex-start;
+  overflow: hidden;
+  padding: 6px 33px 6px 9px;
+  text-align: left;
+}
+
+.app-server-tab-menu-button {
+  position: absolute;
+  top: 50%;
+  right: 3px;
+  z-index: 3;
+  display: inline-flex;
+  width: 24px;
+  height: 24px;
+  align-items: center;
+  justify-content: center;
+  transform: translateY(-50%);
+  border: 1px solid var(--theme-border-color);
+  cursor: pointer;
+  opacity: 0;
+}
+
+.app-server-tab-row:hover .app-server-tab-menu-button,
+.app-server-tab-row:focus-within .app-server-tab-menu-button {
+  opacity: 1;
+}
+
+.app-server-tab-menu-button:focus-visible {
+  opacity: 1;
+}
+
+.app-server-tab--active {
+  z-index: 2;
+  border-width: 2px;
+  border-right-width: 0;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+  margin-right: 0;
+  padding-right: 33px;
+}
+
+.app-server-tab-row--active .app-server-tab-menu-button {
+  border: 0;
+  border-radius: 0;
+}
+
+.app-server-tab--add {
+  flex: 0 0 auto;
+  justify-content: center;
+}
+
+.app-server-tabs-panel--collapsed .app-server-tab:not(.app-server-tab--add) {
+  justify-content: center;
+  padding-right: 6px;
+  padding-left: 6px;
+}
+
+.app-server-tab-row--menu-open .app-server-tab-menu-button {
+  opacity: 1;
+}
+
+.app-server-tab-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (min-width: 768px) {
+  .app-server-tabs-panel {
+    position: relative;
+    top: auto;
+    bottom: auto;
+    left: auto;
+    flex: 0 0 196px;
+    align-self: stretch;
+    margin: 0 0 0 12px;
+  }
+
+  .app-server-tabs-panel--collapsed {
+    flex-basis: 52px;
+  }
+}
+
+@media (max-width: 767px) {
+  .app-server-tabs-panel {
+    top: 8px;
+    right: 8px;
+    bottom: auto;
+    left: 8px;
+    width: auto;
+    height: 38px;
+    max-height: 38px;
+    flex-direction: row;
+    align-items: center;
+    overflow: visible;
+    margin-bottom: 0;
+  }
+
+  .app-server-tabs-panel--collapsed {
+    width: auto;
+  }
+
+  .app-server-tabs-toggle {
+    flex: 0 0 30px;
+  }
+
+  .app-server-tabs-list {
+    flex-direction: row;
+    align-self: stretch;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+
+  .app-server-tab {
+    flex: 0 0 auto;
+    max-width: min(36vw, 15rem);
+  }
+
+  .app-server-tab-row {
+    width: auto;
+    max-width: min(36vw, 15rem);
+  }
+
+  .app-server-tab-row .app-server-tab {
+    min-width: 0;
+    max-width: none;
+    flex: 1 1 auto;
+  }
+
+  .app-server-tab--add {
+    flex: 0 0 38px;
+    width: 38px;
+    padding: 0;
+  }
+
+  .app-server-tabs-panel:not(.app-server-tabs-panel--collapsed)
+  .app-server-tab:not(.app-server-tab--add)
+  > [aria-hidden='true'] {
+    display: none;
+  }
+
+  .app-server-tabs-panel--collapsed .app-server-tab:not(.app-server-tab--add) {
+    width: 38px;
+    flex-basis: 38px;
+  }
+
+  .app-server-tab--active {
+    align-self: stretch;
+    margin-bottom: 0;
+    padding: 6px 33px 0 9px;
+    border-width: 2px 2px 0;
+    border-radius: 7px 7px 0 0;
+  }
+
+  .app-server-tab-row--active .app-server-tab-menu-button {
+    top: 50%;
+    border-radius: 0;
+  }
+
+  .app-server-tabs-panel--collapsed .app-server-tab-row {
+    width: 62px;
+    max-width: none;
+    flex-basis: 62px;
+  }
+
+  .app-server-tabs-panel--collapsed .app-server-tab-row .app-server-tab {
+    flex: 0 0 38px;
+  }
+
+  .app-server-tabs-panel + .app-layout-row {
+    padding-top: 46px;
+  }
+}

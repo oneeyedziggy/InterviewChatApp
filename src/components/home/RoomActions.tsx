@@ -3,9 +3,13 @@ import { MoreHorizontal } from 'lucide-react';
 import { AppModal } from '../AppModal';
 import { nameLengthError } from '../../utils/nameValidation';
 import { normalizeRoomName } from '../../utils/unicode';
+import { OwnershipDialog } from '../OwnershipDialog';
+import type { Socket } from '../../utils/websocketClient';
 
-export function RoomActions({ room, label, rooms, canManage, renameRoom, deleteRoom }: {
+export function RoomActions({ room, roomId, socket, label, rooms, canManage, renameRoom, deleteRoom }: {
   room: string;
+  roomId: string;
+  socket: Socket | undefined;
   label: string;
   rooms: string[];
   canManage: boolean;
@@ -18,6 +22,7 @@ export function RoomActions({ room, label, rooms, canManage, renameRoom, deleteR
   const [draft, setDraft] = useState('');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
+  const [ownershipOpen, setOwnershipOpen] = useState(false);
   const errorId = useId();
   const validationError = nameLengthError(draft, 'Room name') ||
     (rooms.some(value => value !== room && normalizeRoomName(value) === normalizeRoomName(draft))
@@ -49,14 +54,18 @@ export function RoomActions({ room, label, rooms, canManage, renameRoom, deleteR
       setPending(false);
     }
   };
-  if (!canManage) return null;
+  if (!canManage && !roomId) return null;
   return <>
     <details ref={menu} className="app-category-actions">
       <summary ref={summary} aria-label={`Actions for room ${label}`} title={`Actions for room ${label}`}>
         <MoreHorizontal size={17} aria-hidden="true" />
       </summary>
       <div className="app-category-actions-menu">
-        {(['rename', 'delete'] as const).map(value => <button key={value} type="button" onClick={() => {
+        {roomId && <button type="button" onClick={() => {
+          menu.current?.removeAttribute('open');
+          setOwnershipOpen(true);
+        }}>Room ownership</button>}
+        {canManage && (['rename', 'delete'] as const).map(value => <button key={value} type="button" onClick={() => {
           menu.current?.removeAttribute('open');
           setDraft(room);
           setError('');
@@ -87,5 +96,13 @@ export function RoomActions({ room, label, rooms, canManage, renameRoom, deleteR
       {action === 'rename' && validationError && !pending && <p id={errorId} className="app-auth-error" role="alert">{validationError}</p>}
       {error && <p className="app-auth-error" role="alert">{error}</p>}
     </AppModal>
+    <OwnershipDialog
+      open={ownershipOpen}
+      scope="room"
+      roomId={roomId}
+      roomLabel={label}
+      socket={socket}
+      onClose={() => setOwnershipOpen(false)}
+    />
   </>;
 }

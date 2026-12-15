@@ -1,0 +1,28 @@
+.app-conversation-header {
+  border-bottom: 1px solid var(--theme-border-color);
+}
+
+.app-composer-input-wrap .app-composer-textarea {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.app-message-composer .app-composer-send {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.app-message-thread-card {
+  border: none !important;
+  border-radius: 10px;
+  box-shadow: inset 0 1px 0 var(--theme-shadow-color);
+}
+
+.app-game-controls {
+  border-top: 1px solid var(--theme-border-color);
+}
+
+.app-composer-byte-counter {
+  border-radius: 6px;
+  box-shadow: 0 1px 3px var(--theme-shadow-color);
+}

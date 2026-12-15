@@ -1,0 +1,63 @@
+.app-text-input--with-right-slot {
+  padding-right: 42px;
+}
+
+.app-theme-storage-error {
+  margin-top: 6px;
+}
+
+.app-select,
+.app-text-input.app-select {
+  border: 1px solid var(--theme-border-color);
+  border-radius: 6px;
+  padding: 5px 8px;
+}
+
+.app-text-input {
+  border: 1px solid var(--theme-border-color);
+  border-radius: 6px;
+  padding: 8px 12px;
+}
+
+.app-primary-button {
+  border-radius: 6px;
+  border: 1px solid var(--theme-border-color);
+  padding: 8px 12px;
+  transition: background-color 150ms ease;
+}
+
+.app-secondary-button {
+  border: 1px solid var(--theme-border-color);
+  border-radius: 6px;
+  padding: 8px 12px;
+}
+
+.app-theme-toggle-group {
+  border: 1px solid var(--theme-border-color);
+  border-radius: 999px;
+  padding: 2px;
+  box-shadow: 0 10px 24px var(--theme-shadow-color);
+  backdrop-filter: blur(6px);
+}
+
+.app-theme-toggle-option {
+  border: none;
+  border-radius: 999px;
+  padding: 6px 9px;
+}
+
+.app-theme-toggle-group--compact {
+  box-shadow: 0 8px 18px var(--theme-shadow-color);
+  padding: 1px;
+}
+
+.app-theme-toggle-group--compact .app-theme-toggle-option {
+  padding: 5px 4px;
+}
+
+@container (max-width: 220px) {
+  .app-theme-toggle-group--compact .app-theme-toggle-option {
+    padding-right: 2px;
+    padding-left: 2px;
+  }
+}

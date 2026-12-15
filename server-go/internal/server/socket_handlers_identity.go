@@ -464,17 +464,49 @@ func (cs *ChatServer) handleRequestInitialData(socket wsrt.ServerSocket, data in
 		return
 	}
 	cs.roomCreationMu.Unlock()
+	serverOwners := []string{}
+	if ownershipStore, ok := cs.store.(*SQLiteStore); ok {
+		if owners, ownerErr := ownershipStore.ServerOwners(cs.serverID); ownerErr == nil {
+			serverOwners = owners
+		}
+	}
+	roomOwners := make(map[string]interface{})
+	if ownershipStore, ok := cs.store.(*SQLiteStore); ok {
+		cs.mu.RLock()
+		visibleRoomIDs := make([]string, 0, len(roomsCopy))
+		for _, roomName := range roomsCopy {
+			if roomID := cs.roomIDs[roomName]; roomID != "" {
+				visibleRoomIDs = append(visibleRoomIDs, roomID)
+			}
+		}
+		cs.mu.RUnlock()
+		for _, roomID := range visibleRoomIDs {
+			explicit, _, explicitErr := ownershipStore.ExplicitRoomOwners(roomID)
+			effective, effectiveErr := ownershipStore.EffectiveRoomOwners(cs.serverID, roomID)
+			if explicitErr == nil && effectiveErr == nil {
+				roomOwners[roomID] = map[string]interface{}{
+					"explicit":  explicit,
+					"effective": effective,
+					"inherited": len(explicit) == 0,
+				}
+			}
+		}
+	}
 	initialData := map[string]interface{}{
-		"messages":               messagesCopy,
-		"rooms":                  roomsCopy,
-		"loggedInUsers":          loggedInUsers,
-		"activeUsers":            activeUsers,
-		"userPubKeys":            userPubKeysCopy,
-		"userPubKeysUpdatedAt":   userPubKeysUpdatedAtCopy,
-		"roomMembers":            roomMembersCopy,
-		"userLastSeen":           userLastSeenCopy,
-		"currentUserId":          requestUserID,
-		"organization":           organization,
+		"messages":             messagesCopy,
+		"rooms":                roomsCopy,
+		"loggedInUsers":        loggedInUsers,
+		"activeUsers":          activeUsers,
+		"userPubKeys":          userPubKeysCopy,
+		"userPubKeysUpdatedAt": userPubKeysUpdatedAtCopy,
+		"roomMembers":          roomMembersCopy,
+		"userLastSeen":         userLastSeenCopy,
+		"currentUserId":        requestUserID,
+		"organization":         organization,
+		"ownership": map[string]interface{}{
+			"serverOwners": serverOwners,
+			"roomOwners":   roomOwners,
+		},
 		"roomNameCiphertexts":    cs.roomNameCiphertextsForRooms(roomsCopy),
 		"roomDirectoryUpdatedAt": cs.roomDirectoryUpdatedAtForRooms(roomsCopy),
 		"messageWindow": map[string]interface{}{

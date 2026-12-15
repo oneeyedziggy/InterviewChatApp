@@ -1,11 +1,11 @@
 # Phase 23: Chat sync on Automerge
 
-> **Depends on:** [phase 22](./phase-22-automerge-document-engine.md).
-> **Unblocks:** reactions ([phase 24](./phase-24-reactions-contract.md) onward).
+> **Depends on:** [phase 22](INDEX.md#phase-22).
+> **Unblocks:** reactions ([phase 24](INDEX.md#phase-24) onward).
 
 ## Goal
 
-Move room and DM chat from msg-v2 message records onto the [phase 22](./phase-22-automerge-document-engine.md) engine, using the [phase 21](./phase-21-message-envelope-and-blocking-crypto.md) envelope.
+Move room and DM chat from msg-v2 message records onto the [phase 22](INDEX.md#phase-22) engine, using the [phase 21](INDEX.md#phase-21) envelope.
 
 There is **no legacy lane, dual-write or data migration**, because data is wiped between test runs. Chat history follows the per-scope policy: no pre-join history by default, plus optional explicit bounded history grants ([global invariants](./README.md#global-invariants)).
 
@@ -33,6 +33,12 @@ Show host-owned states: offline/local draft, unsynced local change, validating, 
 - A pre-cutoff accepted record can remain legitimate delayed history. An author-supplied clock cannot prove that a new post-cutoff submission was created earlier. Use authenticated admission records and policy intervals.
 - Define entitled unread-delivery intervals and pruning rules. Removed devices cannot pin unrelated future logs indefinitely; unread pre-cutoff ciphertext must not be prematurely pruned where retention promises it.
 - Encrypt bodies/key slots only to the sender's currently eligible, nonblocked device set. A missing/untrusted eligible device must cause an explicit pending/error decision, not silently drop recipients; a deliberately blocked recipient is not an eligible-device error.
+
+## Security and sync UI
+
+- Show offline draft, unsynced, validating, submitting, accepted, outcome unknown, policy-blocked, rejected/rebase-required, and recovery-pending states in the trusted shell.
+- Do not show an uncertain network mutation as delivered; require stable operation identity and durable outcome lookup before retry.
+- Surface missing keys, incomplete history, stale membership/recipients, trust refresh, and rebase requirements explicitly and accessibly.
 
 ## Release strategy
 

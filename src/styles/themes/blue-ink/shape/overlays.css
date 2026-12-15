@@ -1,0 +1,148 @@
+.app-new-room-category {
+  margin-top: 16px;
+}
+
+.app-category-create-form {
+  margin-top: 16px;
+}
+
+.app-category-create-form .app-auth-label,
+.app-dialog-field .app-auth-label {
+  margin-bottom: 0;
+}
+
+.app-room-type-options {
+  margin-top: 16px;
+  border: 1px solid var(--theme-border-color);
+  border-radius: 6px;
+  padding: 6px 10px;
+}
+
+.app-room-type-option {
+  padding: 8px 0;
+}
+
+.app-dialog-overlay {
+  padding: 16px;
+}
+
+.app-dialog-card {
+  border: 1px solid var(--theme-border-color);
+  border-radius: 14px;
+  box-shadow: 0 20px 60px var(--theme-shadow-color);
+}
+
+.app-dialog-content {
+  padding: 22px 24px 20px;
+}
+
+.app-dialog-close {
+  margin: -7px -8px 0 0;
+  border: 1px solid var(--theme-border-color);
+  border-radius: 6px;
+}
+
+.app-dialog-card--modal {
+  margin: 0;
+}
+
+.app-dialog-field {
+  margin-top: 16px;
+}
+
+.app-dialog-invite-url {
+  margin-top: 14px;
+}
+
+.app-dialog-password-input {
+  margin-top: 14px;
+}
+
+.app-invite-list {
+  margin: 0;
+  padding: 0;
+}
+
+.app-invite-list li {
+  border: 1px solid var(--theme-border-color);
+  border-radius: 6px;
+  padding: 9px;
+}
+
+.app-dialog-card--invites .app-dialog-actions {
+  margin-top: 0;
+}
+
+.app-invite-archive {
+  border-top: 1px solid var(--theme-border-color);
+  padding-top: 8px;
+}
+
+.app-invite-disclosure {
+  border: 0;
+  padding: 4px 0;
+}
+
+.app-invite-row-meta > button {
+  padding: 5px 8px;
+}
+
+.app-invite-url-row > input {
+  padding: 7px 8px;
+}
+
+.app-invite-copy {
+  border: 1px solid var(--theme-border-color);
+  border-radius: 6px;
+}
+
+.app-invite-error {
+  margin: 0;
+}
+
+.app-dialog-title {
+  margin: 0;
+}
+
+.app-dialog-message {
+  margin: 10px 0 0;
+}
+
+.app-dialog-actions {
+  margin-top: 16px;
+}
+
+.app-plugin-directory li > button,
+.app-plugin-directory fieldset button {
+  margin: 8px 8px 0 0;
+}
+
+.app-dialog-card.app-plugin-directory button.app-primary-button {
+  border: 1px solid var(--theme-border-color);
+  border-radius: 6px;
+  padding: 8px 12px;
+}
+
+.app-dialog-card.app-plugin-directory button.app-secondary-button {
+  border: 1px solid var(--theme-border-color);
+  border-radius: 6px;
+  padding: 8px 12px;
+}
+
+.app-invite-actions {
+  margin: 4px;
+}
+
+@media (max-width: 640px) {
+  .app-dialog-overlay {
+    padding: 10px;
+  }
+
+  .app-dialog-card {
+    border-radius: 12px;
+  }
+
+  .app-dialog-content {
+    padding: 14px;
+  }
+}

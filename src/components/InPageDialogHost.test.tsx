@@ -46,6 +46,20 @@ describe('InPageDialogHost', () => {
     await expect(confirmPromise!).resolves.toBe(true);
   });
 
+  it('dismisses confirm dialogs with Escape and resolves them as cancelled', async () => {
+    const user = userEvent.setup();
+    render(<InPageDialogHost />);
+    let confirmPromise: Promise<boolean>;
+    await act(async () => {
+      confirmPromise = showInPageConfirm('Discard changes?', 'Confirm discard');
+    });
+
+    await user.keyboard('{Escape}');
+
+    await expect(confirmPromise!).resolves.toBe(false);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
   it('queues failures and presents an explicit retry command', async () => {
     const user = userEvent.setup();
     render(<InPageDialogHost />);

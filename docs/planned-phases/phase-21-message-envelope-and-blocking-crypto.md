@@ -1,8 +1,8 @@
 # Phase 21: Message envelope and blocking crypto (msg-v3)
 
-> **Depends on:** [15a recipient metadata](./phase-15a-recipient-metadata.md), [15b scoped moderator policy](./phase-15b-scoped-moderator-policy.md), and [phase 20](./phase-20-plugin-iframe-isolation.md) (asynchronous host contract).
-> **Unblocks:** [phase 22](./phase-22-automerge-document-engine.md), [phase 38](./phase-38-webrtc-calls.md).
-> **Related:** [`[DEFERRED] mls-implementation-status.md`](./%5BDEFERRED%5D%20mls-implementation-status.md). This phase brings as much of MLS's value as practical to the non-MLS envelope without adopting MLS.
+> **Depends on:** [15a recipient metadata](INDEX.md#phase-15a), [15b scoped moderator policy](INDEX.md#phase-15b), and [phase 20](INDEX.md#phase-20) (asynchronous host contract).
+> **Unblocks:** [phase 22](INDEX.md#phase-22), [phase 38](INDEX.md#phase-38).
+> **Related:** [`[DEFERRED] mls-implementation-status.md`](INDEX.md#mls-status). This phase brings as much of MLS's value as practical to the non-MLS envelope without adopting MLS.
 
 ## Goal
 
@@ -48,7 +48,7 @@ FS/PCS does not inherently require abandoning shape 1 or cryptographic blocking.
 - Every independently protected operation needs a fresh content key or a reviewed session construction with equivalent exclusion. A reusable scope key already held by the blocked user cannot protect a newly blocked author's next message.
 - Blocking is directional per sender and is not room removal. Blocking Bob from Alice's messages does not remove Bob from Carol's messages or make Alice's block a global membership policy.
 - Block changes are prospective. They cannot recall earlier slots, keys, plaintext, retries already admitted, or copies other recipients saved. Distinct accounts sharing a private key, or a recipient deliberately forwarding plaintext, defeat per-identity exclusion; detect known key alias conflicts and fail rather than claim isolation.
-- Future host-generated key grants, snapshots, state baselines, exports, self/device synchronization and moderator-access grants must not silently restore access to content excluded by its author policy. Apply the decided scoped exception in [phase 15](./phase-15-account-blocking-and-admin-recipients.md): protected owners/designated moderators may be included only within their authority's scope, and private-room nonmembers receive no message keys before membership or announced entry. This is a compliant-client rule, not server-verifiable recipient completeness.
+- Future host-generated key grants, snapshots, state baselines, exports, self/device synchronization and moderator-access grants must not silently restore access to content excluded by its author policy. Apply the decided scoped exception in [phase 15](INDEX.md#phase-15): protected owners/designated moderators may be included only within their authority's scope, and private-room nonmembers receive no message keys before membership or announced entry. This is a compliant-client rule, not server-verifiable recipient completeness.
 - Bind each key-delivery slot to the exact body/context/operation commitment, and bind authorized slot additions to a distinct grant record. Preserve original author proof and distinguish it from a later grantor's assertion.
 - Opaque slot indexes must not become public account-name maps. Slot count, size and routing can still leak metadata; PGP packet key identifiers may also reveal recipient-key information. Neither numeric indexes nor a digest of a small recipient set prove recipient anonymity.
 
@@ -124,7 +124,7 @@ plugin release provenance when a delegated plugin authored the intent
 
 ## Blocking rules applied by this phase
 
-From [phase 15](./phase-15-account-blocking-and-admin-recipients.md):
+From [phase 15](INDEX.md#phase-15):
 
 - Block preferences are account-wide and directional; their effect is scoped. A compliant sender omits blocked account/device keys outside the protected authority's applicable scope and temporarily suspends that preference only within the scope of a protected owner or designated moderator.
 - A privileged role alone does not grant private-room message keys. A nonmember receives no private-room keys before permanent membership or announced temporary entry; no old keys are automatically rewrapped.
@@ -150,6 +150,14 @@ From [phase 15](./phase-15-account-blocking-and-admin-recipients.md):
 - Fresh independent Carol records stay readable after an Alice record intentionally excludes Bob. Transport catch-up cannot strand all later messages on an undecryptable room event.
 - Shared wiki/calendar/game dependencies either use the approved audience boundary or produce the chosen explicit conflict; never covertly share missing ancestors, snapshots, inventories or blocked text.
 - No shared room/sender key or future snapshot silently bypasses the selected per-author exclusion policy. Explain pre-block copies and deliberate recipient collusion as limits.
+
+## Trust and security UI
+
+- Explain the selected compromise/retention profile, missing or untrusted devices, offline key delivery, and incomplete history in host-owned security or message states.
+- Do not present an omitted recipient or recipient-completeness warning without an explicitly approved proof mechanism.
+- Distinguish protocol verification failure from ordinary missing transport history and provide retry/recovery states.
+- On protocol/signature verification failure, never display the record's plaintext as trusted content. Show a contextual non-content placeholder marked "verification failed" with retry/details; do not collapse it into the ordinary missing-history state.
+- Let users choose whether valid-message confirmations are shown or only policy/security violations are surfaced. This preference must not suppress a verification failure or weaken fail-closed handling.
 
 ## Open gates
 

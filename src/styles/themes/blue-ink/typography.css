@@ -1,0 +1,197 @@
+body {
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+.app-auth-title {
+  font-size: 1.9rem;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+}
+
+.app-auth-error {
+  font-size: 0.92rem;
+  font-weight: 700;
+}
+
+.app-auth-label {
+  font-size: 0.92rem;
+  font-weight: 700;
+}
+
+.app-auth-divider {
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.app-auth-input-label {
+  font-size: 0.92rem;
+  font-weight: 700;
+}
+
+.app-auth-input-error {
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.app-auth-submit-button,
+.app-auth-danger-button {
+  font-size: 1rem;
+}
+
+.app-auth-helper {
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.app-mobile-panel-title {
+  font-size: 0.98rem;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+}
+
+.app-conversation-room-label {
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.app-theme-storage-error {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.app-category-sort {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.app-sort-pill label span {
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.app-categories-heading h2 {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.app-category-toggle {
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.app-category-count {
+  font-size: 10px;
+}
+
+.app-drag-preview {
+  font-size: 12px;
+}
+
+.app-drag-preview-category {
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.app-category-add {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.app-hidden-room {
+  font-size: 12px;
+}
+
+.app-hidden-room-show {
+  font-size: 12px;
+}
+
+.app-primary-button {
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.app-secondary-button {
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.app-dialog-close {
+  font-size: 22px;
+  line-height: 1;
+}
+
+.app-dialog-invite-url {
+  font-size: 0.85rem;
+}
+
+.app-invite-list li {
+  font-size: 0.82rem;
+}
+
+.app-invite-disclosure {
+  font-weight: 700;
+}
+
+.app-invite-row-meta > button {
+  font-size: 0.8rem;
+}
+
+.app-invite-url-row > input {
+  font-size: 0.8rem;
+}
+
+.app-invite-error {
+  font-size: 0.82rem;
+}
+
+.app-server-tabs-toggle,
+.app-server-tab {
+  font-weight: 700;
+}
+
+.app-server-tab--add {
+  font-size: 1.25rem;
+}
+
+.app-dialog-title {
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.app-dialog-message {
+  line-height: 1.4;
+}
+
+.app-game-controls {
+  font-size: 12px;
+}
+
+.app-composer-textarea {
+  line-height: 1.35;
+}
+
+.app-composer-byte-counter {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.app-theme-toggle-option {
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.app-theme-toggle-group--compact .app-theme-toggle-option {
+  font-size: 11px;
+}
+
+@container (max-width: 220px) {
+  .app-theme-toggle-group--compact .app-theme-toggle-option {
+    font-size: 10px;
+  }
+}
+
+.app-invite-actions > button {
+  font-size: 12px;
+}

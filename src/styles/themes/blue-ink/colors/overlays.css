@@ -1,0 +1,104 @@
+.app-new-room-category {
+  color: var(--app-muted);
+}
+
+.app-category-create-form .app-primary-button,
+.app-new-room-dialog .app-primary-button,
+.app-plugin-directory .app-primary-button {
+  border-color: #004ca8;
+  background: #004ca8;
+  color: #fff;
+}
+
+.app-category-create-form .app-primary-button:hover:not(:disabled),
+.app-new-room-dialog .app-primary-button:hover:not(:disabled),
+.app-plugin-directory .app-primary-button:hover:not(:disabled) {
+  background: #006f84;
+}
+
+.app-category-create-form .app-primary-button:disabled,
+.app-new-room-dialog .app-primary-button:disabled,
+.app-plugin-directory .app-primary-button:disabled {
+  border-color: #466b9e;
+  background: #466b9e;
+}
+
+.app-room-type-options {
+  --theme-border-color: var(--app-border);
+}
+
+.app-dialog-overlay {
+  background: rgba(5, 18, 34, 0.45);
+}
+
+.app-dialog-card {
+  --theme-border-color: var(--app-border);
+  background: color-mix(in srgb, var(--app-surface) 96%, var(--app-panel));
+  color: var(--app-fg);
+  --theme-shadow-color: rgba(5, 18, 34, 0.32);
+}
+
+.app-dialog-close {
+  --theme-border-color: transparent;
+  background: transparent;
+  color: var(--app-muted);
+}
+
+.app-dialog-close:hover:not(:disabled) {
+  border-color: var(--app-border);
+  background: var(--app-panel);
+  color: var(--app-fg);
+}
+
+.app-invite-list li {
+  --theme-border-color: var(--app-border);
+}
+
+.app-invite-archive {
+  --theme-border-color: var(--app-border);
+}
+
+.app-invite-disclosure {
+  background: transparent;
+  color: var(--app-fg);
+}
+
+.app-invite-unavailable {
+  color: var(--app-muted);
+}
+
+.app-invite-copy {
+  --theme-border-color: var(--app-border);
+  background: var(--app-surface);
+  color: var(--app-fg);
+}
+
+.app-invite-copy:hover:not(:disabled) {
+  border-color: var(--brand-cyan);
+  background: var(--app-panel);
+}
+
+.app-invite-copy:focus-visible,
+.app-invite-disclosure:focus-visible {
+  --theme-focus-color: var(--brand-cyan);
+}
+
+.app-invite-error {
+  color: var(--app-fg);
+}
+
+.app-dialog-card.app-plugin-directory button.app-primary-button {
+  --theme-border-color: #004ca8;
+  background: #004ca8;
+  color: #fff;
+}
+
+.app-dialog-card.app-plugin-directory button.app-secondary-button {
+  --theme-border-color: var(--app-select-border);
+  background: var(--app-surface);
+  color: var(--app-fg);
+}
+
+.app-plugin-directory button:focus-visible {
+  --theme-focus-color: var(--brand-cyan);
+}

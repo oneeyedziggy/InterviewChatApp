@@ -5,7 +5,7 @@ description: Standing visual design and accessibility principles for any UI chan
 
 # UX design standards
 
-Details: [phase 09](../../../docs/planned-phases/phase-09-design-brief-and-tokens.md) (brief, tokens, audit findings), [phase 10](../../../docs/planned-phases/phase-10-accessible-primitives.md), [phase 19](../../../docs/planned-phases/phase-19-design-foundation-verification.md), themes [33?36](../../../docs/planned-phases/phase-33-alternate-theme-families.md).
+Details: [phase 09](../../../docs/planned-phases/INDEX.md#phase-09) (brief, tokens, audit findings), [phase 10](../../../docs/planned-phases/INDEX.md#phase-10), [phase 19](../../../docs/planned-phases/INDEX.md#phase-19), themes [33?36](../../../docs/planned-phases/INDEX.md#phase-33).
 
 ## Process (adapted from Anthropic's frontend-design skill, pinned in phase 09)
 
@@ -26,3 +26,17 @@ Details: [phase 09](../../../docs/planned-phases/phase-09-design-brief-and-token
 - Auth vocabulary: "Sign in" / "Create account"; errors tied to fields with `aria-invalid`.
 - WCAG 2.2 AA floor: text ? 4.5:1, large text and UI graphics ? 3:1 on actual composited colors; visible focus; dialogs trap focus and close on Escape; 200% zoom and 320px reflow; reduced motion and forced colors; no hazardous flashing. Never round failing ratios up or self-certify imported themes.
 - Theme switching never remounts chat state or transport.
+
+## Implementation guardrails
+
+- Stylesheet entry: `src/styles/globals.css` imports `defaults/index.css` and the selected family under `themes/<family>/index.css`. Keep modules contextual and crosslinked through these imports; new families must not depend on blue-ink.
+- Functional defaults own panel/composer sizing, scrolling, responsive navigation, attached-tab geometry, overlay bounds, hit targets and accessibility behavior. Keep coupled dimensions together; do not override these from a visual family.
+- Family `colors/` files own palettes, fills and border/focus/shadow colors; `shape/` files own cosmetic borders, radii, spacing and elevation geometry; typography is separate. Split mixed declarations with semantic variables, not duplicate geometry.
+- Structural stylesheet changes preserve selectors, specificity, effective cascade, breakpoints, modes and existing values. Compare computed styles and the existing responsive workflows; visual fixes are separate changes.
+- Reuse [phase 10](../../../docs/planned-phases/INDEX.md#phase-10) for dialogs, validation, focus and overlay behavior; do not create another native-confirm or ad hoc modal contract.
+- Reuse the shared theme controller and CSS variables rather than feature-level colors or duplicated mode state.
+- Set theme/storage failures explicitly and visibly; do not silently fall back or discard the user's preference.
+- Dialogs: contain focus, close on Escape when pending work allows, restore a surviving trigger, associate names/descriptions/errors, and initially focus Cancel for destructive confirmation.
+- Targets: keep comfortable controls at 44px when practical and never below 24px; preserve visible focus and non-color state cues.
+- Give button labels deliberate breathing room: use at least 8px vertical and 12px horizontal padding for standard text actions, and a 44px minimum height when practical. Check computed padding and label-to-border clearance on both sides, including secondary buttons and adjacent actions; do not shrink padding to force a layout to fit. Reflow or shorten visible labels while retaining accessible names at narrow widths.
+- Before completion, verify settled desktop/mobile captures and narrow/zoomed layouts in light/dark, with forced colors and reduced motion where supported.

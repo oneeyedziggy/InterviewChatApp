@@ -5,7 +5,6 @@ import {
   authoritativeRoomIDs,
   connectActor,
   createOpaqueRoom,
-  events,
   requestInitialData,
   sendOpaqueMessage,
 } from './protocol.js';
@@ -40,7 +39,7 @@ function payloadContainsCiphertext(payload, ciphertext) {
 }
 
 export function connectionIteration(manifest, holdMs = 1000) {
-  const actor = actorForVU(manifest);
+  actorForVU(manifest);
   const state = { connected: false, error: '' };
   const response = connectActor(manifest.baseUrl, manifest.serverId, {
     timeoutMs: holdMs + 5000,

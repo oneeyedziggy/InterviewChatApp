@@ -117,8 +117,6 @@ export const createHomeSocketContext = (
 
   const refreshDisplayedUserLists = () => {
     setUserList(toUsernames);
-    setLoggedInUsers(toUsernames);
-    setActiveUsers(toUsernames);
   };
 
   const applyPresence: HomeSocketContext['applyPresence'] = (
@@ -126,12 +124,16 @@ export const createHomeSocketContext = (
     activeUsers,
     options = {},
   ) => {
-    const loggedInDisplay = toDisplayUsers(loggedInUsers || []);
-    const activeDisplay = toDisplayUsers(activeUsers || []);
-    setLoggedInUsers(loggedInDisplay);
-    setActiveUsers(activeDisplay);
+    const loggedInIds = Array.isArray(loggedInUsers)
+      ? loggedInUsers.filter((user): user is string => typeof user === 'string' && !!user)
+      : [];
+    const activeIds = Array.isArray(activeUsers)
+      ? activeUsers.filter((user): user is string => typeof user === 'string' && !!user)
+      : [];
+    setLoggedInUsers(loggedInIds);
+    setActiveUsers(activeIds);
     if (options.includeUserList) {
-      setUserList([...loggedInDisplay, ...activeDisplay]);
+      setUserList(toDisplayUsers([...loggedInIds, ...activeIds]));
     }
   };
 

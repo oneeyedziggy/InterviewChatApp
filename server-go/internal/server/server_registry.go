@@ -62,10 +62,10 @@ const serverCreationCapabilityTTL = 10 * time.Minute
 
 type creationCapability struct {
 	UsernameNamespace string
-	PublicKey       string
-	PrivateKey      string
-	TenantPublicKey string
-	ExpiresAt       time.Time
+	PublicKey         string
+	PrivateKey        string
+	TenantPublicKey   string
+	ExpiresAt         time.Time
 }
 
 func (sm *ServerManager) registerFirstUser(tenant *Tenant, userID, usernameHash, usernameCiphertext, publicKey string) (string, error) {
@@ -75,14 +75,18 @@ func (sm *ServerManager) registerFirstUser(tenant *Tenant, userID, usernameHash,
 	cs := tenant.ChatServer
 	cs.registrationMu.Lock()
 	defer cs.registrationMu.Unlock()
-	claim,existing,err := cs.store.RegisterUsername(Registration{UsernameClaim:UsernameClaim{UserID:userID,UsernameHash:usernameHash,UsernameCiphertext:usernameCiphertext,UsernamePolicyVersion:1},PublicKey:publicKey})
+	claim, existing, err := cs.store.RegisterUsername(Registration{UsernameClaim: UsernameClaim{UserID: userID, UsernameHash: usernameHash, UsernameCiphertext: usernameCiphertext, UsernamePolicyVersion: 1}, PublicKey: publicKey, ServerID: tenant.ID})
 	if err != nil {
 		return "", fmt.Errorf("persist first user: %w", err)
 	}
-	if existing { return "",ErrIdentityConflict }
-	cs.publishUsernameClaim(claim,publicKey)
+	if existing {
+		return "", ErrIdentityConflict
+	}
+	cs.publishUsernameClaim(claim, publicKey)
 	sessionID, err := cs.issueAuthSession(userID)
-	if err != nil { return "", err }
+	if err != nil {
+		return "", err
+	}
 	cs.setUser(userID, sessionID)
 	log.Printf("[registerFirstUser] ✓ First user registered: %s (sessionId=%s, tenant=%s)", userID, sessionIDPreview(sessionID), tenant.ID)
 	return sessionID, nil
@@ -142,10 +146,10 @@ func (sm *ServerManager) issueCreationCapability(publicKey string) (string, int6
 	expiresAt := time.Now().Add(serverCreationCapabilityTTL)
 	sm.capabilities[hashCreationCapability(capability)] = creationCapability{
 		UsernameNamespace: uuid.NewString(),
-		PublicKey:       publicKey,
-		PrivateKey:      privateKey,
-		TenantPublicKey: tenantPublicKey,
-		ExpiresAt:       expiresAt,
+		PublicKey:         publicKey,
+		PrivateKey:        privateKey,
+		TenantPublicKey:   tenantPublicKey,
+		ExpiresAt:         expiresAt,
 	}
 	return capability, expiresAt.Unix(), tenantPublicKey
 }

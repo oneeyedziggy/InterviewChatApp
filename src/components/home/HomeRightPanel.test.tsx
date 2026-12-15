@@ -97,17 +97,10 @@ describe('HomeRightPanel', () => {
     expect(presenceState.handleLogout).toHaveBeenCalledTimes(1);
   });
 
-  it('places invite actions before the Users heading in one grouped row', () => {
+  it('keeps invite actions out of the People panel', () => {
     const { container } = render(<HomeRightPanel />);
     const inviteActions = container.querySelector('.app-invite-actions');
-    const usersHeading = screen.getByText('Users');
-
-    expect(inviteActions).not.toBeNull();
-    expect(inviteActions?.querySelectorAll('button')).toHaveLength(2);
-    expect(
-      inviteActions!.compareDocumentPosition(usersHeading) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    expect(inviteActions).toBeNull();
   });
 
   it.each(['/diagrams/', '/chatApp/diagrams/'])(

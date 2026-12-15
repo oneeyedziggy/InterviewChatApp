@@ -29,6 +29,7 @@ import { getMlsRoomParticipantIds } from '../../utils/mls/roomParticipants';
 import { IdentityTrustBanner } from './IdentityTrustBanner';
 import { useMlsDeviceOwner } from '../../hooks/home/useMlsDeviceOwner';
 import { fetchServerMlsEnabled } from '../../utils/mls/featureGate';
+import { InviteDialog } from '../InviteDialog';
 
 export const HomeCenterPanel = () => {
   const composerTextAreaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -94,13 +95,23 @@ export const HomeCenterPanel = () => {
     };
   }, [serverAudience]);
   // MLS-only: maintain the device and KeyPackages; the composer does not use its owner callback.
-  const mlsDevice = useMlsDeviceOwner(serverAudience, username, socket, mlsEnabled);
+  const mlsDevice = useMlsDeviceOwner(
+    serverAudience,
+    username,
+    socket,
+    mlsEnabled,
+  );
 
   // MLS-only: verify room identities' manifests for the trust banner and send guard.
   // Synchronizing here neither joins an MLS group nor chooses encryption recipients.
   useEffect(() => {
     const userIds = JSON.parse(participantKey) as string[];
-    if (!mlsEnabled || !socket?.request || !serverAudience || userIds.length === 0) {
+    if (
+      !mlsEnabled ||
+      !socket?.request ||
+      !serverAudience ||
+      userIds.length === 0
+    ) {
       return;
     }
     const request = socket.request.bind(socket);
@@ -258,6 +269,17 @@ export const HomeCenterPanel = () => {
 
   return (
     <MainPanel aria-label="Messages and composer panel">
+      <div className="app-conversation-header">
+        <div
+          className="app-conversation-header-context"
+          aria-label="Conversation context"
+        >
+          <span className="app-conversation-room-label">
+            {mobileRoomTitle}
+          </span>
+        </div>
+        <InviteDialog />
+      </div>
       <MobilePanelHeader
         title={mobileRoomTitle}
         previousSlide={0}
@@ -272,102 +294,127 @@ export const HomeCenterPanel = () => {
       {/* MLS-only: retry provisioning, not a chat send. */}
       {mlsDevice.error && (
         <div role="alert" className="app-identity-trust-banner">
-          Encrypted device setup or maintenance failed. Current chat is unaffected.{' '}
-          <button type="button" onClick={mlsDevice.retry}>Retry device setup</button>
+          Encrypted device setup or maintenance failed. Current chat is
+          unaffected.{' '}
+          <button type="button" onClick={mlsDevice.retry}>
+            Retry device setup
+          </button>
         </div>
       )}
       {isLoadingOlder && <div role="status">Loading older messages...</div>}
-        <RoomPluginSurface
-          contextKey={JSON.stringify([serverAudience, username, getCurrentUserId(), roomId, socket?.id])}
-          scope={{ serverId:serverAudience, userId:getCurrentUserId() || '', roomId }}
-          roomName={currentRoom}
-          participantIds={participantIds}
-          blockedUsers={blockedUsers}
-          messages={chatValues[currentRoom] || []}
-          canView={message => canUserViewMessage(message, username)}
-          renderThread={selected => renderMessageThread(
-          { ...chatValues, [currentRoom]: selected },
-          currentRoom,
+      <RoomPluginSurface
+        contextKey={JSON.stringify([
+          serverAudience,
           username,
-          blockedUsers,
-          handleRequestAccess,
-          handleGrantAccess,
-          handleSelectVersion,
-          { ...chatValues, [currentRoom]: selected },
-          handleReply,
-          (timestamp, _displayText, messageId) => {
-            const original = (chatValues[currentRoom] || []).find(message => messageId
-              ? message.id === messageId : message.timestamp === timestamp);
-            if (original) handleEdit(timestamp, original.content, messageId);
-          },
-          handleDeleteMessage,
-          handleVote,
-          handleMessageUser,
-          handleSendPublicKeyToUser,
-          handleImportTransferredAccount,
-          handleBlockUser,
-          handleUnblockUser,
-          replyingTo,
-          editingMessageTimestamp,
-          socket,
-          loadOlderMessages,
-        )}
-      composer={currentRoom && (
-        <Row className="app-message-composer">
-          <div className="app-composer-input-wrap">
-            <AppTextArea
-              ref={composerTextAreaRef}
-              id="userDraftMessageInput"
-              className="app-composer-textarea"
-              rows={1}
-              placeholder={
-                editingMessageTimestamp
-                  ? `Editing message... (click X to cancel)`
-                  : replyingTo
-                    ? `Replying to message... (click X to cancel)`
-                    : 'Type something'
-              }
-              value={userDraftMessage}
-              onChange={(e) => setUserDraftMessage(e.target.value)}
-              onKeyDown={onDraftKeyDownHandler}
-            />
-            {showByteCounter && (
-              <div
-                className={`app-composer-byte-counter ${isOverLimit ? 'app-composer-byte-counter--over' : ''}`}
-              >
-                <div>
-                  {draftByteLength}/{MESSAGE_LIMITS.MAX_TEXT_BYTES} bytes
-                </div>
-                {isOverLimit && (
-                  <div className="app-composer-byte-warning">
-                    Max message size is {MESSAGE_LIMITS.MAX_TEXT_BYTES} bytes.
+          getCurrentUserId(),
+          roomId,
+          socket?.id,
+        ])}
+        scope={{
+          serverId: serverAudience,
+          userId: getCurrentUserId() || '',
+          roomId,
+        }}
+        roomName={currentRoom}
+        participantIds={participantIds}
+        blockedUsers={blockedUsers}
+        messages={chatValues[currentRoom] || []}
+        canView={(message) => canUserViewMessage(message, username)}
+        renderThread={(selected) =>
+          renderMessageThread(
+            { ...chatValues, [currentRoom]: selected },
+            currentRoom,
+            username,
+            blockedUsers,
+            handleRequestAccess,
+            handleGrantAccess,
+            handleSelectVersion,
+            { ...chatValues, [currentRoom]: selected },
+            handleReply,
+            (timestamp, _displayText, messageId) => {
+              const original = (chatValues[currentRoom] || []).find(
+                (message) =>
+                  messageId
+                    ? message.id === messageId
+                    : message.timestamp === timestamp,
+              );
+              if (original) handleEdit(timestamp, original.content, messageId);
+            },
+            handleDeleteMessage,
+            handleVote,
+            handleMessageUser,
+            handleSendPublicKeyToUser,
+            handleImportTransferredAccount,
+            handleBlockUser,
+            handleUnblockUser,
+            replyingTo,
+            editingMessageTimestamp,
+            socket,
+            loadOlderMessages,
+          )
+        }
+        composer={
+          currentRoom && (
+            <Row className="app-message-composer">
+              <div className="app-composer-input-wrap">
+                <AppTextArea
+                  ref={composerTextAreaRef}
+                  id="userDraftMessageInput"
+                  className="app-composer-textarea"
+                  rows={1}
+                  placeholder={
+                    editingMessageTimestamp
+                      ? `Editing message... (click X to cancel)`
+                      : replyingTo
+                        ? `Replying to message... (click X to cancel)`
+                        : 'Type something'
+                  }
+                  value={userDraftMessage}
+                  onChange={(e) => setUserDraftMessage(e.target.value)}
+                  onKeyDown={onDraftKeyDownHandler}
+                />
+                {showByteCounter && (
+                  <div
+                    className={`app-composer-byte-counter ${isOverLimit ? 'app-composer-byte-counter--over' : ''}`}
+                  >
+                    <div>
+                      {draftByteLength}/{MESSAGE_LIMITS.MAX_TEXT_BYTES} bytes
+                    </div>
+                    {isOverLimit && (
+                      <div className="app-composer-byte-warning">
+                        Max message size is {MESSAGE_LIMITS.MAX_TEXT_BYTES}{' '}
+                        bytes.
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
-            )}
-          </div>
-          {(replyingTo || editingMessageTimestamp) && (
-            <button
-              onClick={handleCancelReplyOrEdit}
-              aria-label={
-                editingMessageTimestamp ? 'Cancel edit' : 'Cancel reply'
-              }
-              className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-red-600 text-sm font-bold leading-none text-white shadow-sm transition-colors hover:bg-red-700"
-              title={editingMessageTimestamp ? 'Cancel edit' : 'Cancel reply'}
-            >
-              X
-            </button>
-          )}
-          <PrimaryButton
-            type="button"
-            className="app-composer-send"
-            onClick={() => void doSend()}
-            disabled={isOverLimit}
-          >
-            Send
-          </PrimaryButton>
-        </Row>
-      )} />
+              {(replyingTo || editingMessageTimestamp) && (
+                <button
+                  onClick={handleCancelReplyOrEdit}
+                  aria-label={
+                    editingMessageTimestamp ? 'Cancel edit' : 'Cancel reply'
+                  }
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-red-600 text-sm font-bold leading-none text-white shadow-sm transition-colors hover:bg-red-700"
+                  title={
+                    editingMessageTimestamp ? 'Cancel edit' : 'Cancel reply'
+                  }
+                >
+                  X
+                </button>
+              )}
+              <PrimaryButton
+                type="button"
+                className="app-composer-send"
+                onClick={() => void doSend()}
+                disabled={isOverLimit}
+              >
+                Send
+              </PrimaryButton>
+            </Row>
+          )
+        }
+      />
     </MainPanel>
   );
 };

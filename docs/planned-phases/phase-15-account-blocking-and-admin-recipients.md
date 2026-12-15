@@ -1,7 +1,7 @@
 # Phase 15: Scoped account blocking and encrypted block notes
 
-> **Subphases:** [15a recipient metadata](./phase-15a-recipient-metadata.md), [15b scoped moderator policy](./phase-15b-scoped-moderator-policy.md), and [15c consented notes](./phase-15c-consented-block-notes.md).
-> **Depends on:** [phase 14](./phase-14-role-history-log.md). **Coordinates with:** [phases 16](./phase-16-invite-only-rooms-and-membership.md) and [21](./phase-21-message-envelope-and-blocking-crypto.md).
+> **Subphases:** [15a recipient metadata](INDEX.md#phase-15a), [15b scoped moderator policy](INDEX.md#phase-15b), and [15c consented notes](INDEX.md#phase-15c).
+> **Depends on:** [phase 14](INDEX.md#phase-14). **Coordinates with:** [phases 16](INDEX.md#phase-16) and [21](INDEX.md#phase-21).
 > **Owning code today:** [userSettings.ts](../../src/utils/userSettings.ts) (block storage), [gpg.ts](../../src/utils/gpg.ts) (outbound recipient filtering), [useHomePageActions.ts](../../src/hooks/home/useHomePageActions.ts) and [UserListPanel.tsx](../../src/components/UserListPanel.tsx) (block UI).
 
 ## Goal
@@ -31,5 +31,5 @@ Preserve account-wide block preferences while applying a narrowly scoped excepti
 
 ## Open gates
 
-- How per-author block exceptions interact with dependent Automerge changes when a collaborator cannot decrypt a prerequisite; resolve the explicit divergence/conflict policy in [phase 22](./phase-22-automerge-document-engine.md).
+- How per-author block exceptions interact with dependent Automerge changes when a collaborator cannot decrypt a prerequisite; resolve the explicit divergence/conflict policy in [phase 22](INDEX.md#phase-22).
 - The phase 21 protection profile and any proof of recipient completeness remain separate cryptographic release decisions.

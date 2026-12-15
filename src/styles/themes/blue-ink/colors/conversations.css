@@ -1,0 +1,37 @@
+.app-conversation-header {
+  --theme-border-color: var(--app-border);
+  background: var(--app-panel);
+}
+
+.app-conversation-room-label {
+  color: var(--app-fg);
+}
+
+.app-message-thread-card {
+  background: color-mix(in srgb, var(--app-surface) 92%, var(--app-panel));
+  --theme-shadow-color: rgba(255, 255, 255, 0.35);
+}
+
+.app-plugin-operation-status {
+  color: var(--app-muted);
+}
+
+.app-game-controls {
+  --theme-border-color: var(--app-border);
+  color: var(--app-fg);
+  background: var(--app-surface);
+}
+
+.app-composer-byte-counter {
+  background: color-mix(in srgb, var(--app-surface) 92%, transparent);
+  color: #137333;
+  --theme-shadow-color: rgba(0, 0, 0, 0.2);
+}
+
+.app-composer-byte-counter--over {
+  color: #b32030;
+}
+
+.app-composer-byte-warning {
+  color: #b32030;
+}

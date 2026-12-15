@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useState, type MouseEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent,
+} from 'react';
 import { createPortal } from 'react-dom';
 import { styled } from 'styled-components';
 import { ScrollableDiv } from './styled/ScrollableDiv';
@@ -9,7 +15,19 @@ import {
   closeOtherContextMenus,
 } from '../utils/contextMenuEvents';
 import { isUserBlocked } from '../utils/userSettings';
-import { getCurrentUserId, getUserDisplayLabel } from '../utils/identityMap';
+import {
+  getCurrentUserId,
+  getUserDisplayLabel,
+  getUserIdByUsername,
+  getUsernameByUserId,
+} from '../utils/identityMap';
+import { handleContextMenuKeyDown } from '../utils/contextMenuKeyboard';
+import { OwnershipDialog } from './OwnershipDialog';
+import {
+  useOwnershipSnapshot,
+  type OwnershipSnapshot,
+} from '../utils/ownership';
+import type { Socket } from '../utils/websocketClient';
 
 const MenuButton = styled.button`
   display: inline-flex;
@@ -43,6 +61,19 @@ const UserName = styled.span`
   flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+`;
+
+const OwnershipBadge = styled.span`
+  flex: 0 0 auto;
+  margin-left: 3px;
+  padding: 1px 4px;
+  border: 1px solid var(--app-border);
+  border-radius: 4px;
+  background: var(--app-panel);
+  color: var(--app-fg);
+  font-size: 10px;
+  font-weight: 600;
   white-space: nowrap;
 `;
 
@@ -100,32 +131,61 @@ type UserListPanelProps = {
   onSendPublicKey: (user: string) => void;
   onBlockUser: (user: string) => void;
   onUnblockUser: (user: string) => void;
+  currentRoomId?: string;
+  currentRoomLabel?: string;
+  socket?: Socket;
 };
 
 const UserListEntry = ({
   user,
   loggedIn,
-  currentUsername,
   blocked,
   onMessageUser,
   onSendPublicKey,
   onBlockUser,
   onUnblockUser,
+  currentRoomId,
+  currentRoomLabel,
+  socket,
+  currentUserId,
+  ownership,
 }: {
   user: string;
   loggedIn: boolean;
-  currentUsername: string;
   blocked: boolean;
   onMessageUser: (user: string) => void;
   onSendPublicKey: (user: string) => void;
   onBlockUser: (user: string) => void;
   onUnblockUser: (user: string) => void;
+  currentRoomId?: string;
+  currentRoomLabel?: string;
+  socket?: Socket;
+  currentUserId?: string;
+  ownership: OwnershipSnapshot;
 }) => {
   const [menuAnchor, setMenuAnchor] = useState<DOMRect | null>(null);
   const [pending, setPending] = useState<PendingAction | null>(null);
+  const [ownershipScope, setOwnershipScope] = useState<
+    'server' | 'room' | null
+  >(null);
 
-  const isSelf = user === getCurrentUserId();
+  const isSelf = user === currentUserId;
   const label = getUserDisplayLabel(user);
+  const serverOwner = ownership.serverOwners.includes(user);
+  const roomStatus = currentRoomId
+    ? ownership.roomOwners[currentRoomId]
+    : undefined;
+  const roomOwnerIds = roomStatus?.effective ?? ownership.serverOwners;
+  const roomOwner = !!currentRoomId && roomOwnerIds.includes(user);
+  const inheritedRoomOwner =
+    roomOwner &&
+    ownership.serverOwners.includes(user) &&
+    !roomStatus?.explicit.includes(user);
+  const currentUserIsServerOwner = !!currentUserId &&
+    ownership.serverOwners.includes(currentUserId);
+  const currentUserIsRoomOwner =
+    !!currentRoomId && !!currentUserId && roomOwnerIds.includes(currentUserId);
+  const ownerLabel = label === user ? label : `${label} [${user}]`;
 
   useEffect(() => {
     if (!menuAnchor) return;
@@ -155,13 +215,34 @@ const UserListEntry = ({
       $loggedIn={loggedIn}
       $blocked={!isSelf && blocked}
     >
-      <UserName title={`${label} [${user}]`}>
+      <UserName title={ownerLabel}>
         {label} {!isSelf && blocked ? '⊘' : loggedIn ? '🟢' : '⚫'}
       </UserName>
+      {serverOwner && (
+        <OwnershipBadge title="Server owner" aria-label="Server owner">
+          Server owner
+        </OwnershipBadge>
+      )}
+      {roomOwner && (
+        <OwnershipBadge
+          title={
+            inheritedRoomOwner
+              ? 'Room owner (inherited from server)'
+              : 'Room owner'
+          }
+          aria-label={
+            inheritedRoomOwner
+              ? 'Room owner, inherited from server'
+              : 'Room owner'
+          }
+        >
+          Room owner
+        </OwnershipBadge>
+      )}
       <MenuButton
         type="button"
         aria-label={`Actions for ${label}`}
-        title={`Actions for ${label} [${user}]`}
+        title={`Actions for ${ownerLabel}`}
         onClick={(e: MouseEvent<HTMLButtonElement>) => {
           e.stopPropagation();
           const anchor = (
@@ -182,14 +263,19 @@ const UserListEntry = ({
       {menuAnchor &&
         createPortal(
           <ContextMenuSurface
+            role="menu"
             $top={menuAnchor.bottom + 4}
             $left={Math.max(8, menuAnchor.right - 140)}
             $zIndex={12010}
             $minWidth={150}
             onMouseDown={(e: MouseEvent<HTMLElement>) => e.stopPropagation()}
+            onKeyDown={(event: ReactKeyboardEvent<HTMLElement>) =>
+              handleContextMenuKeyDown(event, () => setMenuAnchor(null))
+            }
           >
             <ContextMenuItem
               type="button"
+              role="menuitem"
               onClick={() => {
                 setMenuAnchor(null);
                 onMessageUser(user);
@@ -199,6 +285,7 @@ const UserListEntry = ({
             </ContextMenuItem>
             <ContextMenuItem
               type="button"
+              role="menuitem"
               title="Send a copy of your account keys/settings so this user can import and log into it on any device they use."
               onClick={(e: MouseEvent<HTMLButtonElement>) =>
                 openConfirm('sendKey', e)
@@ -209,6 +296,7 @@ const UserListEntry = ({
             {!isSelf && blocked ? (
               <ContextMenuItem
                 type="button"
+                role="menuitem"
                 onClick={() => {
                   setMenuAnchor(null);
                   onUnblockUser(user);
@@ -219,6 +307,7 @@ const UserListEntry = ({
             ) : !isSelf ? (
               <ContextMenuItem
                 type="button"
+                role="menuitem"
                 $danger
                 onClick={(e: MouseEvent<HTMLButtonElement>) =>
                   openConfirm('block', e)
@@ -227,9 +316,47 @@ const UserListEntry = ({
                 Block
               </ContextMenuItem>
             ) : null}
+            {currentUserIsServerOwner &&
+              (isSelf || !serverOwner) && (
+                <ContextMenuItem
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuAnchor(null);
+                    setOwnershipScope('server');
+                  }}
+                >
+                  {isSelf ? 'Manage server ownership' : 'Add as server co-owner'}
+                </ContextMenuItem>
+              )}
+            {currentUserIsRoomOwner &&
+              currentRoomId &&
+              (isSelf || !roomOwner) && (
+                <ContextMenuItem
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuAnchor(null);
+                    setOwnershipScope('room');
+                  }}
+                >
+                  {isSelf ? 'Manage room ownership' : 'Add as room co-owner'}
+                </ContextMenuItem>
+              )}
           </ContextMenuSurface>,
           document.body,
         )}
+      {ownershipScope && (
+        <OwnershipDialog
+          open
+          scope={ownershipScope}
+          roomId={ownershipScope === 'room' ? currentRoomId : undefined}
+          roomLabel={ownershipScope === 'room' ? currentRoomLabel : undefined}
+          initialTargetUserId={isSelf ? undefined : user}
+          socket={socket}
+          onClose={() => setOwnershipScope(null)}
+        />
+      )}
       {pending?.type === 'block' && pending.user === user && (
         <ConfirmPopover
           message={`Block ${label}? You will no longer see their messages or encrypt for them.`}
@@ -261,7 +388,6 @@ const UserListEntry = ({
 };
 
 export const UserListPanel = ({
-  currentUsername,
   loggedInUsers,
   activeUsers,
   userLastSeen,
@@ -270,13 +396,26 @@ export const UserListPanel = ({
   onSendPublicKey,
   onBlockUser,
   onUnblockUser,
+  currentRoomId,
+  currentRoomLabel,
+  socket,
 }: UserListPanelProps) => {
+  const ownership = useOwnershipSnapshot();
+  const currentUserId = getCurrentUserId();
   const sortByLastSeen = useCallback(
     (a: string, b: string) => (userLastSeen[b] || 0) - (userLastSeen[a] || 0),
     [userLastSeen],
   );
 
   const blockedSet = new Set(blockedUsers.filter((u) => u !== 'undefined'));
+  const blockedKeysById = new Map(
+    Array.from(blockedSet, (key) => [
+      getUsernameByUserId(key) ? key : getUserIdByUsername(key) || key,
+      key,
+    ]),
+  );
+  const isBlocked = (user: string) =>
+    blockedKeysById.has(user) || isUserBlocked(user);
 
   const loggedInSorted = loggedInUsers
     .filter((u) => u !== 'undefined')
@@ -285,13 +424,13 @@ export const UserListPanel = ({
     .filter((u) => u !== 'undefined' && !loggedInUsers.includes(u))
     .sort(sortByLastSeen);
 
-  const filteredLoggedIn = loggedInSorted.filter((u) => !blockedSet.has(u));
-  const filteredActive = activeSorted.filter((u) => !blockedSet.has(u));
+  const filteredLoggedIn = loggedInSorted.filter((u) => !isBlocked(u));
+  const filteredActive = activeSorted.filter((u) => !isBlocked(u));
 
   const blockedFromLists = [...loggedInSorted, ...activeSorted].filter((u) =>
-    blockedSet.has(u),
+    isBlocked(u),
   );
-  const blockedDetached = blockedUsers.filter(
+  const blockedDetached = Array.from(blockedKeysById.keys()).filter(
     (u) =>
       u !== 'undefined' &&
       !loggedInSorted.includes(u) &&
@@ -312,12 +451,16 @@ export const UserListPanel = ({
                 key={user}
                 user={user}
                 loggedIn
-                currentUsername={currentUsername}
-                blocked={blockedUsers.includes(user) || isUserBlocked(user)}
+                blocked={isBlocked(user)}
                 onMessageUser={onMessageUser}
                 onSendPublicKey={onSendPublicKey}
                 onBlockUser={onBlockUser}
                 onUnblockUser={onUnblockUser}
+                currentRoomId={currentRoomId}
+                currentRoomLabel={currentRoomLabel}
+                socket={socket}
+                currentUserId={currentUserId}
+                ownership={ownership}
               />
             ))}
           </>
@@ -336,12 +479,16 @@ export const UserListPanel = ({
                 key={user}
                 user={user}
                 loggedIn={false}
-                currentUsername={currentUsername}
-                blocked={blockedUsers.includes(user) || isUserBlocked(user)}
+                blocked={isBlocked(user)}
                 onMessageUser={onMessageUser}
                 onSendPublicKey={onSendPublicKey}
                 onBlockUser={onBlockUser}
                 onUnblockUser={onUnblockUser}
+                currentRoomId={currentRoomId}
+                currentRoomLabel={currentRoomLabel}
+                socket={socket}
+                currentUserId={currentUserId}
+                ownership={ownership}
               />
             ))}
           </>
@@ -363,12 +510,16 @@ export const UserListPanel = ({
                 key={user}
                 user={user}
                 loggedIn={false}
-                currentUsername={currentUsername}
                 blocked
                 onMessageUser={onMessageUser}
                 onSendPublicKey={onSendPublicKey}
                 onBlockUser={onBlockUser}
-                onUnblockUser={onUnblockUser}
+                onUnblockUser={() => onUnblockUser(blockedKeysById.get(user) || user)}
+                currentRoomId={currentRoomId}
+                currentRoomLabel={currentRoomLabel}
+                socket={socket}
+                currentUserId={currentUserId}
+                ownership={ownership}
               />
             ))}
           </>

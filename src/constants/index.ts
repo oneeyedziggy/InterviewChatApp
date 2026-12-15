@@ -47,6 +47,13 @@ export const SOCKET_EVENTS = {
   SERVER_ROOM_ORGANIZATION: 'serverRoomOrganization',
   SERVER_PUBLIC_KEY_RECEIVED: 'serverPublicKeyReceived',
   SERVER_IDENTITY_DIRECTORY_REFRESH: 'serverIdentityDirectoryRefresh',
+  CLIENT_SERVER_OWNER_ADD: 'clientServerOwnerAdd',
+  CLIENT_SERVER_OWNER_TRANSFER: 'clientServerOwnerTransfer',
+  CLIENT_SERVER_OWNER_RELINQUISH: 'clientServerOwnerRelinquish',
+  CLIENT_ROOM_OWNER_ADD: 'clientRoomOwnerAdd',
+  CLIENT_ROOM_OWNER_TRANSFER: 'clientRoomOwnerTransfer',
+  CLIENT_ROOM_OWNER_RELINQUISH: 'clientRoomOwnerRelinquish',
+  SERVER_OWNERSHIP_UPDATED: 'serverOwnershipUpdated',
   SERVER_VOTE_UPDATE: 'serverVoteUpdate',
   SERVER_ACTION_RESULT: 'serverActionResult',
   // MLS-only wire events; ordinary chat keeps its existing send/receive events.

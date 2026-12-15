@@ -1,0 +1,19 @@
+.app-layout-row[data-carousel-mode='mobile'] .app-layout-pane::before,
+.app-layout-row[data-carousel-mode='mobile'] .app-layout-pane::after {
+  transition: opacity 180ms ease;
+}
+
+.app-mobile-panel-nav-button {
+  border-radius: 999px;
+  box-shadow: 0 6px 16px var(--theme-shadow-color);
+}
+
+.app-layout-separator {
+  transition: background-color 150ms ease;
+}
+
+@media (max-width: 767px) {
+  .app-mobile-panel-header {
+    border-radius: 0;
+  }
+}

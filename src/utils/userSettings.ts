@@ -100,6 +100,12 @@ export const isUserBlocked = (username: string):  boolean => {
   return isBlockedForUser(entries[username], currentLocalUsername);
 };
 
+export const hasKnownBlockReport = (username: string): boolean => {
+  if (!username) return false;
+  const entry = readUserKeyEntries()[username];
+  return !!entry && (!!entry.blocked || (entry.blockedBy?.length || 0) > 0);
+};
+
 export const blockUser = (username: string):  void => {
   if (typeof window === 'undefined' || !username) return;
   const entries = readUserKeyEntries();

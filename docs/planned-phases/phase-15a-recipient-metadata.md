@@ -1,6 +1,6 @@
 # Phase 15a: Recipient metadata privacy
 
-> **Overview:** [phase 15](./phase-15-account-blocking-and-admin-recipients.md). **Coordinates with:** [phase 03 GPG refactor](./phase-03-refactor-gpg.md), [phase 14a authority proof](./phase-14a-authority-proof.md), and [phase 21 envelope design](./phase-21-message-envelope-and-blocking-crypto.md).
+> **Overview:** [phase 15](INDEX.md#phase-15). **Coordinates with:** [phase 03 GPG refactor](INDEX.md#phase-03), [phase 14a authority proof](INDEX.md#phase-14a), and [phase 21 envelope design](INDEX.md#phase-21).
 
 ## Scope
 

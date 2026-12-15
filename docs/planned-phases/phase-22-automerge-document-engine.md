@@ -1,7 +1,7 @@
 # Phase 22: Automerge document engine
 
-> **Depends on:** [phase 20](./phase-20-plugin-iframe-isolation.md) and [phase 21](./phase-21-message-envelope-and-blocking-crypto.md).
-> **Unblocks:** [phase 23](./phase-23-chat-sync-on-automerge.md).
+> **Depends on:** [phase 20](INDEX.md#phase-20) and [phase 21](INDEX.md#phase-21).
+> **Unblocks:** [phase 23](INDEX.md#phase-23).
 > **Merged source:** `automerge-plan.md` (removed). Its framework is retained below with corrections.
 
 ## Goal
@@ -13,9 +13,9 @@ Build a generic, client-authoritative, end-to-end encrypted Automerge document e
 - a pre-merge gatekeeper;
 - verified checkpoints and admission baselines.
 
-Plugins (chat, chatGame, wiki and calendar fixtures) use it through the [phase 20](./phase-20-plugin-iframe-isolation.md) host contract. Chat traffic itself moves onto the engine in [phase 23](./phase-23-chat-sync-on-automerge.md).
+Plugins (chat, chatGame, wiki and calendar fixtures) use it through the [phase 20](INDEX.md#phase-20) host contract. Chat traffic itself moves onto the engine in [phase 23](INDEX.md#phase-23).
 
-The engine wraps Automerge changes in the [phase 21](./phase-21-message-envelope-and-blocking-crypto.md) msg-v3 envelope and honors account-wide cryptographic blocking.
+The engine wraps Automerge changes in the [phase 21](INDEX.md#phase-21) msg-v3 envelope and honors account-wide cryptographic blocking.
 
 ## Original framework retained with corrections
 
@@ -50,11 +50,11 @@ Keep that shape, applying these corrections:
 
 ### Existing implementation anchors
 
-- [Automerge framework](./phase-22-automerge-document-engine.md#original-framework-retained-with-corrections): useful scope/item/block concepts, signatures, verification-before-merge intent, offline convergence, adapters.
-- [Current plugin plan](./phase-20-plugin-iframe-isolation.md#release-requirements-carried-over): QuickJS, bounded data render tree, per-room consent, ciphertext-only module transport, unresolved late-member semantics and atomic room/display persistence.
-- [Plugin developer contract](../plugin-developer-spec.md): actual synchronous JSON ABI and resource limits. The older [room module spec](./phase-20-plugin-iframe-isolation.md#release-requirements-carried-over) contains stale iframe/status statements; current code and the developer contract take precedence.
-- [MLS comparison/status](./%5BDEFERRED%5D%20mls-implementation-status.md): normal chat still uses msg-v2; plugins are not MLS-backed; identity, delivery, security UI improvements are separable from MLS.
-- [Existing permissions/ownership plan](./phase-12-ownership-and-notifications.md): shared typed authorization, server/room roles, deny precedence, no escalation, co-ownership, private-room membership, announced temporary server-wide administrator entry, and no DM bypass.
+- [Automerge framework](INDEX.md#phase-22--original-framework-retained-with-corrections): useful scope/item/block concepts, signatures, verification-before-merge intent, offline convergence, adapters.
+- [Current plugin plan](INDEX.md#phase-20--release-requirements-carried-over): QuickJS, bounded data render tree, per-room consent, ciphertext-only module transport, unresolved late-member semantics and atomic room/display persistence.
+- [Plugin developer contract](../plugin-developer-spec.md): actual synchronous JSON ABI and resource limits. The older [room module spec](INDEX.md#phase-20--release-requirements-carried-over) contains stale iframe/status statements; current code and the developer contract take precedence.
+- [MLS comparison/status](INDEX.md#mls-status): normal chat still uses msg-v2; plugins are not MLS-backed; identity, delivery, security UI improvements are separable from MLS.
+- [Existing permissions/ownership plan](INDEX.md#phase-12): shared typed authorization, server/room roles, deny precedence, no escalation, co-ownership, private-room membership, announced temporary server-wide administrator entry, and no DM bypass.
 - [msg-v2 implementation](../../src/utils/gpg.ts): AES-256-GCM body encrypted once, random 32-byte content key, one OpenPGP key envelope per distinct recipient key, opaque numeric envelope indexes; no application-context AAD in this format.
 - [Normal chat sender](../../src/utils/homeActions.ts): signed transport requests, but not the recipient-verifiable author envelope required here.
 - [Plugin event proof](../../src/modules/moduleEvents.ts): recipient-verified OpenPGP signature binding tenant, room, plugin/release, sender, nonce, kind, persistence, and payload. Server-assigned event ID/sequence/time are separate from that author proof.
@@ -125,7 +125,7 @@ Administrative authority is a separate trust relationship:
 - Moderator content deletion is an attributed tombstone/visibility operation. A moderator cannot sign an edit as the original author or revive an invalid operation with `include`.
 - The permission plan supports explicit room owners/co-owners as well as inherited server ownership. Reuse that model if implemented; do not create conflicting ownership state in the sync engine.
 
-**Announced access compatibility:** a nonmember server owner or designated server-wide moderator must commit an attributed entry announcement before private-room metadata/content is served or they are added to future message recipients. Access aggregates across tabs and ends on final exit/disconnect, authority loss, or the one-hour cap; it never bypasses DM participant checks. Apply the scoped block exception from [phase 15](./phase-15-account-blocking-and-admin-recipients.md). Entry does not grant historical keys; any separately authorized baseline/history grant must come from a reader who holds the content. The server cannot manufacture keys. A room-scoped designated moderator is added as a permanent room member when assigned, rather than receiving temporary nonmember access.
+**Announced access compatibility:** a nonmember server owner or designated server-wide moderator must commit an attributed entry announcement before private-room metadata/content is served or they are added to future message recipients. Access aggregates across tabs and ends on final exit/disconnect, authority loss, or the one-hour cap; it never bypasses DM participant checks. Apply the scoped block exception from [phase 15](INDEX.md#phase-15). Entry does not grant historical keys; any separately authorized baseline/history grant must come from a reader who holds the content. The server cannot manufacture keys. A room-scoped designated moderator is added as a permanent room member when assigned, rather than receiving temporary nonmember access.
 
 ## Automerge acceptance and synchronization
 
@@ -259,7 +259,17 @@ Room creation, display/data binding, initial policy, and required announcements/
 
 Keep server locks short; snapshot under lock, release before I/O using existing store patterns. Publish in-memory state/broadcast only after durable commit. Add migrations and injected-failure/restart tests against disposable fixture databases; never reset the user's runtime state.
 
-The plugin-document serving surface belongs to [phase 20](./phase-20-plugin-iframe-isolation.md#go-serving-surface).
+The plugin-document serving surface belongs to [phase 20](INDEX.md#phase-20--go-serving-surface).
+
+## Host-visible conflict UI
+
+- When a shared mutation conflicts with recipient blocking or another open authorization boundary, explain the scope, prerequisite, and whether the mutation was buffered, blocked, forked, or needs rebase.
+- Do not silently substitute UI filtering for failed cryptographic or authorization boundaries.
+- Keep rejected/out-of-date operations available for retry or recovery only after the user can understand the current policy and causal prerequisites.
+- Identify incomplete or unequal collaboration state without inventing recipient completeness or a falsely complete canonical history.
+- Distinguish same-audience concurrent edits from blocked recipient/policy mutations. A deterministic best-guess projection may be evaluated for semantically safe conflicts, but must preserve/reveal alternatives where possible and never imply that the losing value was accepted.
+- Present conflict outcomes promptly and transparently to affected collaborators. Design undo/redo and copy/paste recovery so they do not overwrite unrelated collaborator work or bypass current authorization.
+- Research references: [Figma's multiplayer design](https://www.figma.com/blog/how-figmas-multiplayer-technology-works/) documents optimistic local updates, server-order conflict handling, and collaborative undo; [Automerge conflict documentation](https://automerge.org/docs/reference/documents/conflicts/) describes retaining concurrent values for inspection; [Yjs UndoManager](https://docs.yjs.dev/api/undo-manager) describes scoped selective undo/redo. These are references, not authority to replace phase 22's security gates.
 
 ## Verification
 

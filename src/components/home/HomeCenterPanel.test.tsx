@@ -43,9 +43,22 @@ vi.mock('./MessageThread', () => ({
 }));
 
 vi.mock('../../modules/RoomPluginSurface', () => ({
-  RoomPluginSurface: ({ messages, scope, renderThread, composer }: {
-    messages: unknown[]; scope:{roomId:string}; renderThread: (selected: unknown[]) => React.ReactNode; composer:React.ReactNode;
-  }) => <div data-testid="plugin-context" data-room-id={scope.roomId}>{renderThread(messages)}{composer}</div>,
+  RoomPluginSurface: ({
+    messages,
+    scope,
+    renderThread,
+    composer,
+  }: {
+    messages: unknown[];
+    scope: { roomId: string };
+    renderThread: (selected: unknown[]) => React.ReactNode;
+    composer: React.ReactNode;
+  }) => (
+    <div data-testid="plugin-context" data-room-id={scope.roomId}>
+      {renderThread(messages)}
+      {composer}
+    </div>
+  ),
 }));
 
 vi.mock('../../utils/mls/manifestClient', () => mlsMock);
@@ -62,7 +75,10 @@ describe('HomeCenterPanel', () => {
     localStorage.setItem('gpg_user_id', 'alice');
     mlsMock.syncManifests.mockReset();
     mlsMock.syncManifests.mockResolvedValue(new Map());
-    ownerMock.useMlsDeviceOwner.mockReturnValue({ error: false, retry: vi.fn() });
+    ownerMock.useMlsDeviceOwner.mockReturnValue({
+      error: false,
+      retry: vi.fn(),
+    });
     gateMock.fetchServerMlsEnabled.mockResolvedValue(true);
     composerState = {
       chatValues: { general: [] },
@@ -116,12 +132,20 @@ describe('HomeCenterPanel', () => {
   });
 
   it('updates the display context when an existing room name resolves to its server ID', () => {
-    const resolve = vi.spyOn(identities, 'requireRoomIdByName').mockReturnValue('general');
+    const resolve = vi
+      .spyOn(identities, 'requireRoomIdByName')
+      .mockReturnValue('general');
     const { rerender } = render(<HomeCenterPanel />);
-    expect(screen.getByTestId('plugin-context')).toHaveAttribute('data-room-id', 'general');
+    expect(screen.getByTestId('plugin-context')).toHaveAttribute(
+      'data-room-id',
+      'general',
+    );
     resolve.mockReturnValue('server-room-id');
     rerender(<HomeCenterPanel />);
-    expect(screen.getByTestId('plugin-context')).toHaveAttribute('data-room-id', 'server-room-id');
+    expect(screen.getByTestId('plugin-context')).toHaveAttribute(
+      'data-room-id',
+      'server-room-id',
+    );
   });
 
   // MLS setup and trust coverage, not an MLS composer test.
@@ -137,7 +161,10 @@ describe('HomeCenterPanel', () => {
     expect(args.userIds).toEqual(['alice', 'bob']);
     expect(typeof args.getIdentity).toBe('function');
     expect(ownerMock.useMlsDeviceOwner).toHaveBeenLastCalledWith(
-      'server-1', 'alice', composerState.socket, true,
+      'server-1',
+      'alice',
+      composerState.socket,
+      true,
     );
   });
 
@@ -151,7 +178,10 @@ describe('HomeCenterPanel', () => {
     await Promise.resolve();
     expect(mlsMock.syncManifests).not.toHaveBeenCalled();
     expect(ownerMock.useMlsDeviceOwner).not.toHaveBeenCalledWith(
-      expect.anything(), expect.anything(), expect.anything(), true,
+      expect.anything(),
+      expect.anything(),
+      expect.anything(),
+      true,
     );
   });
 
@@ -160,8 +190,12 @@ describe('HomeCenterPanel', () => {
     ownerMock.useMlsDeviceOwner.mockReturnValue({ error: true, retry });
     const user = userEvent.setup();
     render(<HomeCenterPanel />);
-    expect(screen.getByRole('alert')).toHaveTextContent('Current chat is unaffected');
-    await user.click(screen.getByRole('button', { name: 'Retry device setup' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Current chat is unaffected',
+    );
+    await user.click(
+      screen.getByRole('button', { name: 'Retry device setup' }),
+    );
     expect(retry).toHaveBeenCalledOnce();
   });
 

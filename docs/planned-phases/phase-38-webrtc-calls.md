@@ -1,6 +1,6 @@
 # Phase 38: WebRTC calls (plugin extension)
 
-> **Depends on:** [phase 20](./phase-20-plugin-iframe-isolation.md) (iframe isolation; guest frames must not get direct WebRTC) and [phase 21](./phase-21-message-envelope-and-blocking-crypto.md) (signaling and key material use the msg-v3 envelope and its scoped block rules).
+> **Depends on:** [phase 20](INDEX.md#phase-20) (iframe isolation; guest frames must not get direct WebRTC) and [phase 21](INDEX.md#phase-21) (signaling and key material use the msg-v3 envelope and its scoped block rules).
 > **Merged source:** `docs/webrtc-plugin-spec.md` (removed). This remains a late phase that needs its own security review; it is not deferred indefinitely.
 
 Status: requirements only. Do not implement calls, capture, peer connections,
@@ -38,6 +38,13 @@ room messages and the trusted composer. Video shows host-rendered call UI. There
 no requirement for text over DataChannel. Chat presentation modes declared by a room
 display still govern external chat; integration with optional Video tabs must not
 introduce a reveal control for a hidden-chat display.
+
+## Host call UI
+
+- Add trusted-shell call entry, join/leave, mute/camera, participant, reconnect, and failure states in the Chat/Video tab surface.
+- Require explicit browser/device consent and disclose P2P peer IP and TURN routing metadata before joining.
+- Show authoritative encryption, capture, plugin-revocation, and unsupported-browser indicators outside plugin control.
+- Keep plugin code unable to render raw media, control device activation directly, or hide authoritative security/call indicators.
 
 ## Cryptographic Requirements
 

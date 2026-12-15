@@ -15,6 +15,7 @@
 - Legacy message IDs must be deterministic from room, timestamp, and user ID; random IDs create duplicate messages on redelivery.
 - When encrypted room metadata resolves a server room ID to a name, reconcile the current room and message state.
 - Keep the client server-signature strict mode fail-closed unless explicitly configured otherwise.
+- Never write user-identifying data to application logs, traces, or external diagnostics, including account/user identifiers, IP addresses, or other connection details. External diagnostics are opt-in and must use an allowlisted, minimized payload; collection endpoints must not persist source IP or connection details.
 
 ## UI and routing footguns
 

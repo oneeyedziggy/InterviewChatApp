@@ -1,0 +1,70 @@
+.app-theme-storage-error {
+  color: #7e1222;
+}
+
+.app-select,
+.app-text-input.app-select {
+  --theme-border-color: var(--app-select-border);
+  background: var(--app-select-bg);
+  color: var(--app-input-fg);
+}
+
+.app-text-input {
+  --theme-border-color: var(--app-border);
+  background: var(--app-input-bg);
+  color: var(--app-input-fg);
+}
+
+.app-text-input::placeholder {
+  color: var(--app-muted);
+}
+
+.app-text-input:focus {
+  --theme-focus-color: var(--brand-cyan);
+}
+
+.app-primary-button {
+  --theme-border-color: var(--brand-blue);
+  background: var(--brand-blue);
+  color: #fff;
+}
+
+.app-primary-button:hover {
+  background: var(--brand-cyan);
+}
+
+.app-secondary-button {
+  --theme-border-color: var(--app-border);
+  background: var(--app-surface);
+  color: var(--app-fg);
+}
+
+.app-secondary-button:hover:not(:disabled) {
+  border-color: var(--brand-cyan);
+  background: color-mix(in srgb, var(--brand-cyan) 12%, var(--app-surface));
+}
+
+.app-theme-toggle-group {
+  --theme-border-color: var(--app-border);
+  background: color-mix(in srgb, var(--app-surface) 88%, transparent);
+  --theme-shadow-color: rgba(0, 0, 0, 0.24);
+}
+
+.app-theme-toggle-option {
+  background: transparent;
+  color: var(--app-fg);
+}
+
+.app-theme-toggle-group--compact {
+  --theme-shadow-color: rgba(0, 0, 0, 0.2);
+}
+
+.app-theme-toggle-option:hover {
+  border-color: var(--brand-cyan);
+  color: var(--brand-cyan);
+}
+
+.app-theme-toggle-option[data-active='true'] {
+  background: var(--brand-blue);
+  color: #ffffff;
+}

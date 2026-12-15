@@ -1,6 +1,6 @@
 # Phase 27: Reaction controls and picker
 
-**Prerequisite:** [Phase 26](./phase-26-reactions-client-sync-projection.md). Follow the [shared gate](./phase-24-reactions-contract.md#standard-phase-completion-gate).
+**Prerequisite:** [Phase 26](INDEX.md#phase-26). Follow the [shared gate](INDEX.md#phase-24--standard-phase-completion-gate).
 
 ## Implement
 
@@ -15,4 +15,4 @@
 
 Test click-to-add/remove, own state, one versus multiple visible contributors, first-appearance order and re-add, hover/focus/touch lists with blocked identities, dialog search, keyboard/focus, failure feedback, repeat MRU and two accounts. Use browser checks for bottom-right placement, small screens, virtual height changes, nested posts and scroll stability; component tests alone cannot prove geometry.
 
-Remove obsolete phase-owned UI handlers, imports and temporary gates after checking callers; keep rollout gating until [Phase 28](./phase-28-reactions-end-to-end-rollout.md). Run focused client tests, relevant type-check/lint/build and browser cases. **Done:** all eligible posts support the stated interaction without exposing blocked contributors or breaking thread behavior.
+Remove obsolete phase-owned UI handlers, imports and temporary gates after checking callers; keep rollout gating until [Phase 28](INDEX.md#phase-28). Run focused client tests, relevant type-check/lint/build and browser cases. **Done:** all eligible posts support the stated interaction without exposing blocked contributors or breaking thread behavior.

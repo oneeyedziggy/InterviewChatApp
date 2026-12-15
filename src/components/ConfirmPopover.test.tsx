@@ -52,4 +52,21 @@ describe('ConfirmPopover', () => {
     window.dispatchEvent(new Event(CONTEXT_MENU_CLOSE_EVENT));
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
+
+  it('dismisses with Escape and focuses Cancel', async () => {
+    const user = userEvent.setup();
+    const onCancel = vi.fn();
+    render(
+      <ConfirmPopover
+        message="Confirm this action?"
+        anchorRect={{ bottom: 100, left: 40, right: 140 } as DOMRect}
+        onConfirm={vi.fn()}
+        onCancel={onCancel}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
 });

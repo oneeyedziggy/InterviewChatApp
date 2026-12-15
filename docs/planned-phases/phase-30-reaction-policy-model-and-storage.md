@@ -1,6 +1,6 @@
 # Phase 30: Layered policy model and storage
 
-**Prerequisite:** [Phase 29](./phase-29-reaction-policy-authority-history.md). Follow the [shared gate](./phase-24-reactions-contract.md#standard-phase-completion-gate). Do not enable editors or enforcement on an unverified partial model.
+**Prerequisite:** [Phase 29](INDEX.md#phase-29). Follow the [shared gate](INDEX.md#phase-24--standard-phase-completion-gate). Do not enable editors or enforcement on an unverified partial model.
 
 ## Implement
 

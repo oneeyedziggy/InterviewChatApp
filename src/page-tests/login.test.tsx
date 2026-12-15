@@ -1,10 +1,13 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import LoginPage from '../pages/login';
+import { authenticatedFetch } from '../utils/authenticatedTransport';
 import {
   buildOpaqueUsernameEnvelope,
   fetchUsernameNamespace,
   generateKeyPair,
+  getAllLocalUsers,
+  deleteUserKeys,
   loadKeysForUserAsync,
   loadStoredKeyMetadataForUser,
   storeKeys,
@@ -34,6 +37,10 @@ vi.mock('../utils/gpg', () => ({
   updateStoredSessionForUser: vi.fn(),
   buildOpaqueUsernameEnvelope: vi.fn(),
   fetchUsernameNamespace: vi.fn().mockResolvedValue('tenant-namespace'),
+}));
+
+vi.mock('../utils/authenticatedTransport', () => ({
+  authenticatedFetch: vi.fn(),
 }));
 
 vi.mock('../utils/identityMap', () => ({
@@ -69,6 +76,7 @@ const submitCredentials = async () => {
 describe('login account identity', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(getAllLocalUsers).mockReturnValue([]);
     localStorage.clear();
     window.history.replaceState({}, '', '/');
     vi.mocked(loadStoredKeyMetadataForUser).mockReturnValue(null);
@@ -80,7 +88,77 @@ describe('login account identity', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
   });
 
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('requires confirmation before deleting a local account and permits dismissal', async () => {
+    vi.mocked(getAllLocalUsers).mockReturnValue(['localUser']);
+    render(<LoginPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete Account' }));
+    const dialog = screen.getByRole('dialog', { name: 'Delete account?' });
+    expect(dialog).toHaveTextContent('localUser');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(dialog).not.toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Account' }));
+    fireEvent(dialog, new Event('cancel', { bubbles: true, cancelable: true }));
+    expect(dialog).not.toBeVisible();
+    expect(deleteUserKeys).not.toHaveBeenCalled();
+  });
+
+  it('does not delete local keys when the account keys cannot be loaded', async () => {
+    vi.mocked(getAllLocalUsers).mockReturnValue(['localUser']);
+    vi.mocked(loadKeysForUserAsync).mockResolvedValueOnce(null);
+    render(<LoginPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete Account' }));
+    const dialog = screen.getByRole('dialog', { name: 'Delete account?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete Account' }));
+    expect(await screen.findByText('Cannot find keys for this user')).toBeVisible();
+    expect(loadKeysForUserAsync).toHaveBeenCalledWith('localUser');
+    expect(deleteUserKeys).not.toHaveBeenCalled();
+  });
+
+  it('keeps local keys when the authenticated deletion request is denied', async () => {
+    vi.mocked(getAllLocalUsers).mockReturnValue(['localUser']);
+    vi.mocked(loadKeysForUserAsync).mockResolvedValueOnce({
+      username: 'localUser',
+      userId: 'account-id',
+      privateKey: 'private-key',
+      publicKey: 'public-key',
+      serverPublicKey: 'server-key',
+    });
+    vi.mocked(requireUserIdByUsername).mockReturnValueOnce('account-id');
+    vi.mocked(buildOpaqueUsernameEnvelope).mockResolvedValueOnce({
+      usernameHash: 'hash',
+      usernameCiphertext: 'ciphertext',
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        json: async () => ({ sessionId: 'session-id' }),
+      }),
+    );
+    vi.mocked(authenticatedFetch).mockResolvedValueOnce(
+      new Response(JSON.stringify({ error: 'Deletion denied' })),
+    );
+
+    render(<LoginPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete Account' }));
+    fireEvent.click(
+      within(screen.getByRole('dialog', { name: 'Delete account?' })).getByRole(
+        'button',
+        { name: 'Delete Account' },
+      ),
+    );
+    expect(await screen.findByText('Deletion denied')).toBeVisible();
+    expect(authenticatedFetch).toHaveBeenCalledWith(
+      expect.stringContaining('/api/delete-user'),
+      expect.objectContaining({ method: 'POST' }),
+      expect.objectContaining({ userId: 'account-id', sessionId: 'session-id' }),
+    );
+    expect(deleteUserKeys).not.toHaveBeenCalled();
+  });
 
   it('shows the username limit and blocks account creation before key generation', async () => {
     render(<LoginPage />);

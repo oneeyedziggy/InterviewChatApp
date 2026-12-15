@@ -19,13 +19,13 @@ import (
 )
 
 type ChatServer struct {
-	registrationMu sync.Mutex
-	roomCreationMu sync.Mutex
-	serverID string
-	usernameNamespace string
-	usernameClaims map[string]UsernameClaim
-	usernameRequests map[string]usernameRateWindow
-	usernameProofs map[string]time.Time
+	registrationMu         sync.Mutex
+	roomCreationMu         sync.Mutex
+	serverID               string
+	usernameNamespace      string
+	usernameClaims         map[string]UsernameClaim
+	usernameRequests       map[string]usernameRateWindow
+	usernameProofs         map[string]time.Time
 	sessionCache           *Cache
 	auth                   *authStore
 	mls                    *mlsStore // MLS-only SQLite delivery and device state.
@@ -243,11 +243,17 @@ func newChatServer(storePath string, suppliedKeyRing *crypto.KeyRing, suppliedPu
 		}
 	}
 	namespace := ""
-	if len(suppliedNamespace)>0 { namespace=suppliedNamespace[0] }
+	if len(suppliedNamespace) > 0 {
+		namespace = suppliedNamespace[0]
+	}
 	cs.usernameNamespace, err = store.UsernameNamespace(namespace)
-	if err != nil { panic(fmt.Errorf("load username namespace: %w", err)) }
+	if err != nil {
+		panic(fmt.Errorf("load username namespace: %w", err))
+	}
 	cs.usernameClaims, err = store.UsernameClaims()
-	if err != nil { panic(fmt.Errorf("load username claims: %w", err)) }
+	if err != nil {
+		panic(fmt.Errorf("load username claims: %w", err))
+	}
 	for userID, claim := range cs.usernameClaims {
 		cs.usernameHashes[claim.UsernameHash] = userID
 	}
@@ -612,7 +618,43 @@ func (cs *ChatServer) setUser(userID, sessionID string) {
 		cs.broadcastUserListUpdate()
 	}
 	go cs.deliverPendingAccessGrantRequests(userID)
+	go cs.deliverPendingOwnershipNotifications(userID)
 	log.Printf("[setUser] ===== EXITING setUser ======")
+}
+
+func (cs *ChatServer) deliverPendingOwnershipNotifications(userID string) {
+	store, ok := cs.store.(*SQLiteStore)
+	if !ok || cs.defaultNsp == nil || userID == "" {
+		return
+	}
+	notifications, err := store.PendingOwnershipNotifications(userID)
+	if err != nil {
+		log.Printf("[ownership] failed to load pending notifications for %s: %v", userID, err)
+		return
+	}
+	events, err := store.OwnershipEvents(1000)
+	if err != nil {
+		log.Printf("[ownership] failed to load ownership events: %v", err)
+		return
+	}
+	eventsByID := make(map[string]OwnershipEvent, len(events))
+	for _, event := range events {
+		eventsByID[event.ID] = event
+	}
+	for _, notification := range notifications {
+		event, exists := eventsByID[notification.EventID]
+		if !exists {
+			continue
+		}
+		payload := map[string]interface{}{
+			"ownershipEvent": event,
+			"notificationId": notification.ID,
+		}
+		cs.sendToUserIDs(cs.defaultNsp, []string{userID}, EventServerOwnershipUpdated, payload)
+		if err := store.AcknowledgeOwnershipNotification(notification.ID); err != nil {
+			log.Printf("[ownership] failed to acknowledge notification %s: %v", notification.ID, err)
+		}
+	}
 }
 
 func (cs *ChatServer) deliverPendingAccessGrantRequests(userID string) {
@@ -725,10 +767,6 @@ func (cs *ChatServer) sendJoinMessage(userID string) {
 	}
 	if !cs.roomMembers[targetRoomID][userID] {
 		cs.roomMembers[targetRoomID][userID] = true
-		if len(cs.roomMembers[targetRoomID]) == 1 {
-			cs.roomCreators[targetRoomID] = userID
-			log.Printf("[sendJoinMessage] Set %s as creator of %s", userID, DefaultRoom)
-		}
 	}
 
 	joinMsg := Message{

@@ -1,0 +1,67 @@
+.app-auth-shell {
+  padding: 16px;
+}
+
+.app-auth-card {
+  border-radius: 18px;
+  padding: 20px;
+}
+
+.app-auth-error {
+  margin-top: 10px;
+  border: 1px solid var(--theme-border-color);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+
+.app-auth-form {
+  margin-top: 16px;
+}
+
+.app-auth-label {
+  margin-bottom: 6px;
+}
+
+.app-auth-select {
+  margin-top: 6px;
+}
+
+.app-auth-divider {
+  margin: 20px 0;
+}
+
+.app-auth-input-row {
+  margin-top: 10px;
+}
+
+.app-auth-input-label {
+  padding-top: 0;
+}
+
+.app-auth-input-inline-button {
+  margin: 0;
+  padding: 10px 12px;
+}
+
+.app-auth-password-toggle {
+  border: none;
+  border-radius: 999px;
+}
+
+.app-auth-input-error {
+  margin-top: 6px;
+}
+
+.app-auth-submit-button,
+.app-auth-danger-button {
+  margin-top: 18px;
+  padding: 11px 14px;
+}
+
+.app-auth-danger-button {
+  margin-top: 12px;
+}
+
+.app-auth-helper {
+  margin-top: 12px;
+}

@@ -6,9 +6,9 @@
       "alias": "default"
     },
     {
-      "id": "3dbda52c-d4c9-405a-8366-85f89c73b159",
-      "dbPath": "/home/oneeyedziggy/codeStuff/InterviewChatApp/server-go/internal/server/servers/3dbda52c-d4c9-405a-8366-85f89c73b159.sqlite3",
-      "alias": "comet-violet-barrel-stone"
+      "id": "1f3f398b-8674-4c55-b2b4-810699d69d6d",
+      "dbPath": "/home/oneeyedziggy/codeStuff/InterviewChatApp/server-go/internal/server/servers/1f3f398b-8674-4c55-b2b4-810699d69d6d.sqlite3",
+      "alias": "birch-atlas-pearl-drift"
     }
   ]
 }

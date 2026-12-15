@@ -1,6 +1,6 @@
 # Phase 34: Portable custom themes and recommendations
 
-> **Depends on:** [phase 33](./phase-33-alternate-theme-families.md). **Unblocks:** [phase 35](./phase-35-decorative-effects.md).
+> **Depends on:** [phase 33](INDEX.md#phase-33). **Unblocks:** [phase 35](INDEX.md#phase-35).
 > **Merged sources:** `docs/design-system/` (implementation-plan, ux-audit, menu-organization, README; removed). Standing UX principles also live in the `ux-design-standards` and `menu-ux` skills under `.github/skills/`.
 
 ## Portable import/export and recommendations (original 2B)

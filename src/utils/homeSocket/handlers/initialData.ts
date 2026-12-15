@@ -30,6 +30,7 @@ import { ensureDefaultRoomExists } from '../outboundMutations';
 import { dispatchRoomWindowLoaded } from '../events';
 import { withVerifiedPayload } from '../serverSignature';
 import { applyRoomOrganization, refreshCategoryDirectories } from '../categoryOrganization';
+import { setOwnershipSnapshot } from '../../ownership';
 import { type HomeSocketContext, type RegisterListener } from './context';
 
 const applyInitialMessages = async (ctx: HomeSocketContext, data: any) => {
@@ -147,8 +148,6 @@ export const registerInitialDataHandler = (
     authToken,
     username,
     setUserList,
-    setLoggedInUsers,
-    setActiveUsers,
   } = ctx;
 
   on(
@@ -157,6 +156,18 @@ export const registerInitialDataHandler = (
       console.log('[Socket] ===== INITIAL_DATA RECEIVED =====');
 
       await applyRoomOrganization(ctx, data);
+      if (data?.ownership) {
+        setOwnershipSnapshot({
+          serverOwners: Array.isArray(data.ownership.serverOwners)
+            ? data.ownership.serverOwners
+            : [],
+          roomOwners:
+            data.ownership.roomOwners &&
+            typeof data.ownership.roomOwners === 'object'
+              ? data.ownership.roomOwners
+              : {},
+        });
+      }
       const decryptedRoomCount = await applyEncryptedRoomDirectory(data);
       const decryptedUserCount = await applyEncryptedUserDirectory(data);
       console.log(
@@ -217,8 +228,7 @@ export const registerInitialDataHandler = (
       if (data?.loggedInUsers || data?.activeUsers) {
         ctx.applyPresence(data.loggedInUsers, data.activeUsers);
       } else if (data?.users) {
-        setLoggedInUsers(toDisplayUsers(data.users || []));
-        setActiveUsers([]);
+        ctx.applyPresence(data.users, []);
       }
 
       await ensureDefaultRoomExists({

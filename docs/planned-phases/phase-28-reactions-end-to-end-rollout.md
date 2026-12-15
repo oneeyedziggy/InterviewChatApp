@@ -1,6 +1,6 @@
 # Phase 28: End-to-end reaction rollout
 
-**Prerequisite:** [Phase 27](./phase-27-reactions-ui-picker.md). Follow the [shared gate](./phase-24-reactions-contract.md#standard-phase-completion-gate).
+**Prerequisite:** [Phase 27](INDEX.md#phase-27). Follow the [shared gate](INDEX.md#phase-24--standard-phase-completion-gate).
 
 ## Implement and verify
 

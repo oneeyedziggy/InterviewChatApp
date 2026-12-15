@@ -6,7 +6,6 @@ import {
   authenticateActors,
   connectActor,
   createOpaqueRoom,
-  events,
   requestInitialData,
 } from './lib/protocol.js';
 

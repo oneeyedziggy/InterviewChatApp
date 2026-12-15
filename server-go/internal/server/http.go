@@ -295,13 +295,18 @@ func NewHTTPHandler(sm *ServerManager) http.Handler {
 		}
 		cs.mu.RLock()
 		owner := false
-		for _, creatorID := range cs.roomCreators {
-			if creatorID == request.UserID {
-				owner = true
-				break
+		cs.mu.RUnlock()
+		if sqliteStore, ok := cs.store.(*SQLiteStore); ok {
+			owners, ownerErr := sqliteStore.ServerOwners(cs.serverID)
+			if ownerErr == nil {
+				for _, ownerID := range owners {
+					if ownerID == request.UserID {
+						owner = true
+						break
+					}
+				}
 			}
 		}
-		cs.mu.RUnlock()
 		if owner {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusConflict)

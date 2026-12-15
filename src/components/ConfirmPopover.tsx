@@ -83,8 +83,21 @@ export const ConfirmPopover = ({
   onCancel,
 }: ConfirmPopoverProps) => {
   const ref = useRef<HTMLDivElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
+    const previousFocus =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    cancelRef.current?.focus();
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onCancel();
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
     const handleClickOutside = (e: MouseEvent) => {
       if (ref.current && !ref.current.contains(e.target as Node)) {
         onCancel();
@@ -94,8 +107,10 @@ export const ConfirmPopover = ({
     document.addEventListener('mousedown', handleClickOutside);
     window.addEventListener(CONTEXT_MENU_CLOSE_EVENT, handleMenuClose);
     return () => {
+      document.removeEventListener('keydown', handleKeyDown);
       document.removeEventListener('mousedown', handleClickOutside);
       window.removeEventListener(CONTEXT_MENU_CLOSE_EVENT, handleMenuClose);
+      if (previousFocus?.isConnected) previousFocus.focus();
     };
   }, [onCancel]);
 
@@ -106,6 +121,8 @@ export const ConfirmPopover = ({
   return createPortal(
     <Popover
       ref={ref}
+      role="alertdialog"
+      aria-label={message}
       style={{
         top: anchorRect.bottom + 4,
         left: Math.min(
@@ -116,7 +133,7 @@ export const ConfirmPopover = ({
     >
       <div>{message}</div>
       <PopoverActions>
-        <ActionButton type="button" onClick={onCancel}>
+        <ActionButton ref={cancelRef} type="button" onClick={onCancel}>
           {cancelLabel}
         </ActionButton>
         <ActionButton type="button" $variant={variant} onClick={onConfirm}>

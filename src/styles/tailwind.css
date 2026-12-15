@@ -1,0 +1,13 @@
+@theme {
+  --color-app-bg: var(--app-bg);
+  --color-app-fg: var(--app-fg);
+  --color-app-surface: var(--app-surface);
+  --color-app-input-bg: var(--app-input-bg);
+  --color-app-input-fg: var(--app-input-fg);
+  --color-app-panel: var(--app-panel);
+  --color-app-border: var(--app-border);
+  --color-app-muted: var(--app-muted);
+  --color-brand-blue: var(--brand-blue);
+  --color-brand-cyan: var(--brand-cyan);
+  --color-brand-amber: var(--brand-amber);
+}

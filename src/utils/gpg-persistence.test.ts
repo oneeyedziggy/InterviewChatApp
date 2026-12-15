@@ -149,8 +149,16 @@ describe('key and tenant session persistence', () => {
     await gpg.storeKeys({ ...keys, userId: undefined }, 'password');
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
-    await expect(gpg.attemptAutoRelogin()).resolves.toBeNull();
-    expect(fetchMock).not.toHaveBeenCalled();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      await expect(gpg.attemptAutoRelogin()).resolves.toBeNull();
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(warn).toHaveBeenCalledWith(
+        '[GPG] Auto-relogin requires an authoritative stored userId',
+      );
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it('prefers an exact tenant ID over a different tenant alias', async () => {

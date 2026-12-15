@@ -379,8 +379,8 @@ const discoverAndRefresh = async () => {
       [aliceId]: aliceName,
       [bobId]: bobName,
     });
-    expect(client.state.loggedIn).toEqual([aliceName, bobName]);
-    expect(client.state.active).toEqual([aliceName, bobName]);
+    expect(client.state.loggedIn).toEqual([aliceId, bobId]);
+    expect(client.state.active).toEqual([aliceId, bobId]);
   }
 };
 

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { UserListPanel } from './UserListPanel';
 import { storeIdentityDirectories, getUserDisplayLabel } from '../utils/identityMap';
+import { setOwnershipSnapshot } from '../utils/ownership';
 
 describe('UserListPanel actions', () => {
   it('keeps entries borderless with rounded corners and a separate menu outline', () => {
@@ -42,12 +43,12 @@ describe('UserListPanel actions', () => {
       />,
     );
     const actions = screen.getByRole('button', { name: 'Actions for bob' });
-    expect(actions).toHaveAttribute('title', 'Actions for bob [bob]');
+    expect(actions).toHaveAttribute('title', 'Actions for bob');
     fireEvent.click(actions);
-    fireEvent.click(screen.getByRole('button', { name: 'Message' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Message' }));
     expect(onMessageUser).toHaveBeenCalledWith('bob');
     fireEvent.click(actions);
-    fireEvent.click(screen.getByRole('button', { name: 'Unblock' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Unblock' }));
     expect(onUnblockUser).toHaveBeenCalledWith('bob');
   });
 
@@ -59,8 +60,113 @@ describe('UserListPanel actions', () => {
     render(<UserListPanel currentUsername="owner" loggedInUsers={[first, second]} activeUsers={[]} userLastSeen={{}} blockedUsers={[]} onMessageUser={onMessageUser} onSendPublicKey={vi.fn()} onBlockUser={vi.fn()} onUnblockUser={vi.fn()} />);
     for (const userId of [first, second]) {
       fireEvent.click(screen.getByRole('button', { name: `Actions for ${getUserDisplayLabel(userId)}` }));
-      fireEvent.click(screen.getByRole('button', { name: 'Message' }));
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Message' }));
       expect(onMessageUser).toHaveBeenLastCalledWith(userId);
     }
+  });
+
+  it('shows ownership in the people list and exposes scoped owner actions', () => {
+    const ownerId = 'owner-id';
+    const targetId = 'target-id';
+    const previousUserId = localStorage.getItem('gpg_user_id');
+    localStorage.setItem('gpg_user_id', ownerId);
+    storeIdentityDirectories({
+      userDirectory: { [ownerId]: 'Owner', [targetId]: 'Target' },
+    });
+    setOwnershipSnapshot({
+      serverOwners: [ownerId],
+      roomOwners: {
+        'room-1': {
+          explicit: [ownerId],
+          effective: [ownerId],
+          inherited: false,
+        },
+      },
+    });
+
+    render(
+      <UserListPanel
+        currentUsername="Owner"
+        loggedInUsers={[ownerId, targetId]}
+        activeUsers={[]}
+        userLastSeen={{}}
+        blockedUsers={[]}
+        currentRoomId="room-1"
+        currentRoomLabel="general"
+        onMessageUser={vi.fn()}
+        onSendPublicKey={vi.fn()}
+        onBlockUser={vi.fn()}
+        onUnblockUser={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByLabelText('Server owner')).toBeInTheDocument();
+    expect(screen.getByLabelText('Room owner')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Owner' }));
+    expect(
+      screen.getByRole('menuitem', { name: 'Manage server ownership' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('menuitem', { name: 'Manage room ownership' }),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole('menuitem', { name: 'Manage server ownership' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Close dialog' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Target' }));
+    fireEvent.click(
+      screen.getByRole('menuitem', { name: 'Add as room co-owner' }),
+    );
+    expect(screen.getByLabelText('Target member')).toHaveValue(targetId);
+    expect(screen.getByText('Room ownership: general')).toBeInTheDocument();
+
+    setOwnershipSnapshot({ serverOwners: [], roomOwners: {} });
+    if (previousUserId === null) localStorage.removeItem('gpg_user_id');
+    else localStorage.setItem('gpg_user_id', previousUserId);
+  });
+
+  it('omits the account ID from the tooltip when it duplicates the display label', () => {
+    const userId = 'firstUser';
+    storeIdentityDirectories({ userDirectory: { [userId]: userId } });
+    render(
+      <UserListPanel
+        currentUsername={userId}
+        loggedInUsers={[userId]}
+        activeUsers={[]}
+        userLastSeen={{}}
+        blockedUsers={[]}
+        onMessageUser={vi.fn()}
+        onSendPublicKey={vi.fn()}
+        onBlockUser={vi.fn()}
+        onUnblockUser={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTitle('firstUser')).toBeInTheDocument();
+  });
+
+  it('matches legacy blocked names to presence IDs without losing the unblock key', () => {
+    const userId = 'legacy-blocked-id';
+    storeIdentityDirectories({ userDirectory: { [userId]: 'Legacy Blocked' } });
+    const onUnblockUser = vi.fn();
+    render(
+      <UserListPanel
+        currentUsername="owner"
+        loggedInUsers={[userId]}
+        activeUsers={[]}
+        userLastSeen={{}}
+        blockedUsers={['Legacy Blocked']}
+        onMessageUser={vi.fn()}
+        onSendPublicKey={vi.fn()}
+        onBlockUser={vi.fn()}
+        onUnblockUser={onUnblockUser}
+      />,
+    );
+    expect(screen.getByText('Blocked (1):')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Legacy Blocked' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Unblock' }));
+    expect(onUnblockUser).toHaveBeenCalledWith('Legacy Blocked');
   });
 });

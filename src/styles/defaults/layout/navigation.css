@@ -1,0 +1,190 @@
+.app-category-sort {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}
+
+.app-sort-pill {
+  box-sizing: border-box;
+  position: relative;
+  display: flex;
+  overflow: hidden;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+}
+
+.app-sort-pill-indicator {
+  position: absolute;
+  inset: 2px auto 2px 2px;
+  width: calc((100% - 4px) / 4);
+}
+
+.app-sort-pill label {
+  position: relative;
+  flex: 1 1 25%;
+  min-width: 0;
+  cursor: pointer;
+  text-align: center;
+}
+
+.app-sort-pill input {
+  position: absolute;
+  opacity: 0;
+}
+
+.app-sort-pill label span {
+  display: block;
+  white-space: nowrap;
+}
+
+.app-categories-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.app-category-sort:disabled .app-sort-pill {
+  opacity: 0.6;
+}
+
+.app-category-header,
+.app-category-add {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+}
+
+.app-category-toggle {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.app-category-toggle > span:first-child {
+  overflow-wrap: anywhere;
+}
+
+.app-category-count {
+  flex: 0 0 auto;
+}
+
+.app-category-collapse {
+  cursor: pointer;
+}
+
+.app-drag-preview {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  opacity: 0.55;
+}
+
+.app-drag-source {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.app-order-handle,
+.app-category-add button,
+.app-category-new-room,
+.app-category-actions > summary {
+  display: inline-flex;
+  width: 28px;
+  height: 30px;
+  flex: 0 0 28px;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.app-order-handle {
+  cursor: grab;
+  touch-action: none;
+}
+
+.app-category-add {
+  justify-content: space-between;
+}
+
+.app-category-actions {
+  position: relative;
+}
+
+.app-category-actions > summary {
+  list-style: none;
+}
+
+.app-category-actions summary::-webkit-details-marker {
+  display: none;
+}
+
+.app-category-actions-menu {
+  position: absolute;
+  z-index: 20;
+  top: 100%;
+  right: 0;
+  min-width: 150px;
+}
+
+.app-category-actions-menu button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+}
+
+.app-category-actions-menu button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.app-category-order-trigger span {
+  float: right;
+}
+
+.app-category-order-submenu {
+  position: fixed;
+  z-index: 13000;
+  box-sizing: border-box;
+  width: 180px;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  min-width: 0;
+}
+
+.app-category-order-submenu label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.app-category-order-submenu label span {
+  flex: 1;
+}
+
+.app-category-order-submenu input {
+  position: absolute;
+  opacity: 0;
+}
+
+.app-category-order-submenu:disabled label {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.app-hidden-room {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}

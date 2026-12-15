@@ -57,17 +57,17 @@ of the final gzip bytes. Unknown fields and duplicate permissions are rejected.
 }
 ```
 
-| Field | Rule |
-| --- | --- |
-| `specVersion` | Integer 1. |
-| `id` | Stable ID matching the pattern above. |
-| `kind` | `display` or `content-transform`. |
-| `displayName` | Nonblank string, at most 80 Unicode code points. Not trusted UI markup. |
-| `artifactDigest` | SHA-256 of exact gzip artifact bytes. |
-| `artifactEncoding` | Must be `gzip`; uncompressed artifacts are rejected. |
-| `permissions` | Unique entries from the list below. |
-| `externalChat` | Required for displays, forbidden for transforms. |
-| `eventKinds` | Required with `room:events`, otherwise forbidden. 1..32 unique `{kind, ephemeral}` entries; `host:` reserved. |
+| Field              | Rule                                                                                                          |
+| ------------------ | ------------------------------------------------------------------------------------------------------------- |
+| `specVersion`      | Integer 1.                                                                                                    |
+| `id`               | Stable ID matching the pattern above.                                                                         |
+| `kind`             | `display` or `content-transform`.                                                                             |
+| `displayName`      | Nonblank string, at most 80 Unicode code points. Not trusted UI markup.                                       |
+| `artifactDigest`   | SHA-256 of exact gzip artifact bytes.                                                                         |
+| `artifactEncoding` | Must be `gzip`; uncompressed artifacts are rejected.                                                          |
+| `permissions`      | Unique entries from the list below.                                                                           |
+| `externalChat`     | Required for displays, forbidden for transforms.                                                              |
+| `eventKinds`       | Required with `room:events`, otherwise forbidden. 1..32 unique `{kind, ephemeral}` entries; `host:` reserved. |
 
 Displays MUST select `visible`, `collapsible` or `hidden`. The trusted shell enforces
 these as fixed modes: always shown/no hide control; persistent accordion; or hidden/no
@@ -110,16 +110,16 @@ not the host. Do not attempt to provide DOM or network shims.
 
 Only the following exact node fields are accepted:
 
-| Type | Fields besides `type` |
-| --- | --- |
-| `text` | `text`: string |
-| `row`, `column` | `children`: node array |
-| `link` | `text`, `url`: absolute HTTP(S), no credentials |
-| `rect` | `x`, `y`, `width`, `height`: integers 0..8192; `color`: six-digit hex |
-| `bitmap` | `width`, `height`: integers 1..256; `pixels`: inline RGBA byte array |
-| `label` | `text`, `x`, `y`, `color`: bounded positioned text with a six-digit hex color |
-| `control` | `command`, `label`, `icon`: fixed `pickup`, `place`, or `inventory` icon; trusted user activation returns a command input |
-| `thread` | `messageIds`: unique authorized message IDs; app-owned rich rows, never raw guest HTML |
+| Type            | Fields besides `type`                                                                                                     |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `text`          | `text`: string                                                                                                            |
+| `row`, `column` | `children`: node array                                                                                                    |
+| `link`          | `text`, `url`: absolute HTTP(S), no credentials                                                                           |
+| `rect`          | `x`, `y`, `width`, `height`: integers 0..8192; `color`: six-digit hex                                                     |
+| `bitmap`        | `width`, `height`: integers 1..256; `pixels`: inline RGBA byte array                                                      |
+| `label`         | `text`, `x`, `y`, `color`: bounded positioned text with a six-digit hex color                                             |
+| `control`       | `command`, `label`, `icon`: fixed `pickup`, `place`, or `inventory` icon; trusted user activation returns a command input |
+| `thread`        | `messageIds`: unique authorized message IDs; app-owned rich rows, never raw guest HTML                                    |
 
 No arbitrary HTML, CSS, SVG, event-handler code or attribute bags are supported.
 Resource-fetching tags and properties (`src`, `srcset`, `action`, `href`, `poster`,
@@ -254,6 +254,16 @@ Existing ciphertext is not retroactively decryptable by a newly registered accou
 historical key access requires the same explicit sharing considerations as normal E2EE
 chat. The game halts rather than silently skipping undecryptable durable history.
 
+### Planned: Plugin update consent (Phase 20)
+
+The trusted shell may offer a per-plugin opt-in to automatically enable future verified
+releases. The grant must remain bounded to the existing data scope and capabilities;
+publisher identity and artifact digest must verify before activation. A release that
+requests additional permissions requires a new explicit grant. Users can revoke future
+automatic enablement in shell settings. This is planned behavior, not a claim that the
+current implementation already supports automatic updates; cross-device consent sync,
+revocation of a currently running release, and failed-update recovery remain open.
+
 ## Development and Conformance
 
 Use the independent chatGame project or a no-backend fake host for unit tests. Do not
@@ -270,7 +280,7 @@ channels and resource abuse in real supported browsers, not only jsdom.
 
 ## Future Media Capability
 
-See [phase 38: WebRTC calls](planned-phases/phase-38-webrtc-calls.md). Media capabilities are reserved
+See [phase 38: WebRTC calls](planned-phases/INDEX.md#phase-38). Media capabilities are reserved
 requirements, not currently accepted manifest permissions. Plugins may eventually
 request call controls/layout hints, never tracks or keys. No WebRTC implementation
 or DataChannel text transport is included in v1.

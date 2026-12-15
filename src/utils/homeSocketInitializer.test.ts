@@ -184,6 +184,23 @@ describe('home socket bootstrap', () => {
     dispose();
   });
 
+  it('keeps presence identities when names are resolved or refreshed', async () => {
+    storeIdentityDirectories({
+      userDirectory: { 'user-a': 'alice', 'user-b': 'bob' },
+    });
+    args.setLoggedInUsers = vi.fn();
+    args.setActiveUsers = vi.fn();
+    const ctx = createHomeSocketContext(args, socket);
+
+    ctx.applyPresence(['user-a', 'user-b'], []);
+    ctx.refreshDisplayedUserLists();
+
+    expect(args.setLoggedInUsers).toHaveBeenCalledOnce();
+    expect(args.setLoggedInUsers).toHaveBeenCalledWith(['user-a', 'user-b']);
+    expect(args.setActiveUsers).toHaveBeenCalledOnce();
+    expect(args.setActiveUsers).toHaveBeenCalledWith([]);
+  });
+
   it('keeps an empty server unselected until NEW_ROOM confirms its default room', async () => {
     const newRoomId = 'bootstrap-confirmed-room';
     let currentRoom = 'general';

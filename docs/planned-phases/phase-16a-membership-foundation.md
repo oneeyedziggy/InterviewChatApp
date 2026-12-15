@@ -1,7 +1,7 @@
 # Phase 16a: Membership and invitation foundation
 
-> **Overview:** [phase 16](./phase-16-invite-only-rooms-and-membership.md). **Depends on:** [13a capability foundation](./phase-13a-capability-foundation.md) and [14a authority proof](./phase-14a-authority-proof.md).
-> **Does not release private rooms:** public behavior waits for [phase 16b](./phase-16b-private-room-release.md).
+> **Overview:** [phase 16](INDEX.md#phase-16). **Depends on:** [13a capability foundation](INDEX.md#phase-13a) and [14a authority proof](INDEX.md#phase-14a).
+> **Does not release private rooms:** public behavior waits for [phase 16b](INDEX.md#phase-16b).
 
 ## Scope
 

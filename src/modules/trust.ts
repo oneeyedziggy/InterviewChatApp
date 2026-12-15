@@ -33,7 +33,8 @@ export const resolvePluginTrust = (
   registry: AppPluginRegistry = APP_PLUGIN_REGISTRY,
 ): PluginTrust => {
   if (
-    !verification.signatureValid || verification.revoked ||
+    !verification.signatureValid ||
+    verification.revoked ||
     !verification.publisherFingerprint ||
     !isArtifactDigest(verification.artifactDigest) ||
     !isArtifactDigest(verification.manifestDigest) ||

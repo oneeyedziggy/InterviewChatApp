@@ -1,4 +1,10 @@
-import { useEffect, useState, type MouseEvent } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent,
+} from 'react';
 import { createPortal } from 'react-dom';
 import { apiPathForServer, withBasePath } from '@/utils/appPaths';
 import { authenticatedFetch } from '../utils/authenticatedTransport';
@@ -12,6 +18,8 @@ import { ContextMenuItem, ContextMenuSurface } from './styled/ContextMenu';
 import { createServerForCurrentUser } from '../utils/serverCreation';
 import { parseInviteUrl, type ParsedInviteLink } from '../utils/inviteLinks';
 import { nameLengthError } from '../utils/nameValidation';
+import { showInPageConfirm } from '../utils/inPageDialog';
+import { handleContextMenuKeyDown } from '../utils/contextMenuKeyboard';
 import {
   loadServerMemberships,
   loadServerMembershipsAsync,
@@ -23,6 +31,8 @@ import {
   CONTEXT_MENU_CLOSE_EVENT,
   closeOtherContextMenus,
 } from '../utils/contextMenuEvents';
+import { OwnershipDialog } from './OwnershipDialog';
+import type { Socket } from '../utils/websocketClient';
 
 const firstGraphemeOf = (label: string) =>
   Array.from(label.trim())[0]?.toUpperCase() ?? '?';
@@ -31,6 +41,8 @@ const abbreviationFor = (membership: ServerMembership) =>
   membership.shorthand?.trim() || firstGraphemeOf(membership.label);
 
 export const ServerTabsPanel = () => {
+  const menuTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const menuSurfaceRef = useRef<HTMLDivElement | null>(null);
   const [memberships, setMemberships] = useState<ServerMembership[]>([]);
   const [collapsed, setCollapsed] = useState(false);
   const [activeServerId, setActiveServerId] = useState('');
@@ -46,6 +58,7 @@ export const ServerTabsPanel = () => {
     serverId: string;
     anchor: DOMRect;
   } | null>(null);
+  const [ownershipServer, setOwnershipServer] = useState<ServerMembership | null>(null);
   const inviteInput = /^(?:\/|https?:\/\/|www\.)/i.test(newServerLabel.trim());
   const labelError = inviteInput ? '' : nameLengthError(newServerLabel, 'Server name');
 
@@ -81,6 +94,11 @@ export const ServerTabsPanel = () => {
 
   useEffect(() => {
     if (!menu) return;
+    const frame = window.requestAnimationFrame(() => {
+      menuSurfaceRef.current
+        ?.querySelector<HTMLButtonElement>('[role="menuitem"]:not([disabled])')
+        ?.focus();
+    });
     const closeOnPointerDown = (event: PointerEvent) => {
       const target = event.target as HTMLElement | null;
       if (target?.closest('.app-server-tab-menu-button')) return;
@@ -88,13 +106,17 @@ export const ServerTabsPanel = () => {
       setMenu(null);
     };
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setMenu(null);
+      if (event.key === 'Escape') {
+        setMenu(null);
+        menuTriggerRef.current?.focus();
+      }
     };
     const closeShared = () => setMenu(null);
     document.addEventListener('pointerdown', closeOnPointerDown, true);
     document.addEventListener('keydown', closeOnEscape);
     window.addEventListener(CONTEXT_MENU_CLOSE_EVENT, closeShared);
     return () => {
+      window.cancelAnimationFrame(frame);
       document.removeEventListener('pointerdown', closeOnPointerDown, true);
       document.removeEventListener('keydown', closeOnEscape);
       window.removeEventListener(CONTEXT_MENU_CLOSE_EVENT, closeShared);
@@ -169,8 +191,10 @@ export const ServerTabsPanel = () => {
   const leaveServer = async (membership: ServerMembership) => {
     const keys = await loadKeysForServerAsync(membership.serverId);
     if (!keys?.userId || !keys.sessionId) return;
-    const confirmed = window.confirm(
+    const confirmed = await showInPageConfirm(
       'Leave this server? You will lose access to its messages, and all local data for this server will be deleted.',
+      'Leave server?',
+      'Leave server',
     );
     if (!confirmed) return;
     const response = await authenticatedFetch(
@@ -207,6 +231,7 @@ export const ServerTabsPanel = () => {
     event: MouseEvent<HTMLButtonElement>,
   ) => {
     event.stopPropagation();
+    menuTriggerRef.current = event.currentTarget;
     const anchor = event.currentTarget.getBoundingClientRect();
     if (menu?.serverId !== serverId) {
       closeOtherContextMenus();
@@ -215,6 +240,11 @@ export const ServerTabsPanel = () => {
       current?.serverId === serverId ? null : { serverId, anchor },
     );
   };
+
+  const ownershipSocket =
+    typeof window !== 'undefined'
+      ? (window as Window & { __socket?: Socket }).__socket
+      : undefined;
 
   return (
     <aside
@@ -277,11 +307,28 @@ export const ServerTabsPanel = () => {
             {menu?.serverId === membership.serverId &&
               createPortal(
                 <ContextMenuSurface
+                  ref={menuSurfaceRef}
                   role="menu"
                   $top={menu.anchor.bottom + 4}
                   $left={Math.max(8, menu.anchor.right - 150)}
                   $zIndex={12010}
+                  onKeyDown={(event: ReactKeyboardEvent<HTMLElement>) =>
+                    handleContextMenuKeyDown(event, () => {
+                      setMenu(null);
+                      menuTriggerRef.current?.focus();
+                    })
+                  }
                 >
+                  <ContextMenuItem
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenu(null);
+                      setOwnershipServer(membership);
+                    }}
+                  >
+                    Server ownership
+                  </ContextMenuItem>
                   <ContextMenuItem
                     type="button"
                     role="menuitem"
@@ -377,6 +424,13 @@ export const ServerTabsPanel = () => {
           }}
         />
       )}
+      <OwnershipDialog
+        open={!!ownershipServer}
+        scope="server"
+        roomLabel={ownershipServer?.label}
+        socket={ownershipSocket}
+        onClose={() => setOwnershipServer(null)}
+      />
     </aside>
   );
 };
