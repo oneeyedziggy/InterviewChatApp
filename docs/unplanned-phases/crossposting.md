@@ -26,7 +26,7 @@ Explore an explicit way to crosspost a user's own messages between rooms in one 
 
 ## Related phases
 
-- [Phase 16: Invite-only rooms and membership](../../planned-phases/INDEX.md#phase-16) owns room membership and authorization boundaries.
-- [Phase 21: Message envelope and blocking crypto](../../planned-phases/INDEX.md#phase-21) owns signing, encryption, recipient selection, and blocking policy.
-- [Phase 23: Chat sync on Automerge](../../planned-phases/INDEX.md#phase-23) owns chat message operations, edits, replies, and durable outcomes.
-- [Phase 28: Reactions end-to-end rollout](../../planned-phases/INDEX.md#phase-28) is a reminder that crossposting needs end-to-end coverage across clients, server, persistence, and privacy boundaries.
+- [Phase 16: Invite-only rooms and membership](../planned-phases/INDEX.md#phase-16) owns room membership and authorization boundaries.
+- [Phase 21: Message envelope and blocking crypto](../planned-phases/INDEX.md#phase-21) owns signing, encryption, recipient selection, and blocking policy.
+- [Phase 23: Chat sync on Automerge](../planned-phases/INDEX.md#phase-23) owns chat message operations, edits, replies, and durable outcomes.
+- [Phase 28: Reactions end-to-end rollout](../planned-phases/INDEX.md#phase-28) is a reminder that crossposting needs end-to-end coverage across clients, server, persistence, and privacy boundaries.

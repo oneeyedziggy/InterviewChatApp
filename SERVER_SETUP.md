@@ -4,7 +4,7 @@ The supported application is a Go WebSocket/HTTP server plus an Rsbuild React SP
 
 ## Prerequisites
 
-- Node.js 20.9 or newer
+- Node.js 26.15 or newer
 - Go 1.26.12 or newer (or an older Go installation configured to download the required toolchain automatically)
 
 ## Local development

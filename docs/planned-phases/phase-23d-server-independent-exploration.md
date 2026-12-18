@@ -1,6 +1,6 @@
-# Server-independent rooms and plugin experiences
+# Phase 23d: Server-independent rooms and plugin experiences
 
-Status: Exploration pre-plan; product model and trust boundaries are undecided.
+Status: Planned exploration; product model and trust boundaries are undecided. A separate product decision is required before implementation.
 
 ## Goal
 
@@ -17,7 +17,7 @@ This is a product and threat-model exploration, not approval to build a Twitter-
 - A large, open audience is not equivalent to a private E2EE room. Authorized readers can copy or redistribute plaintext, and an unknown or changing roster changes the audience promise; do not use E2EE labels to imply secrecy from all other participants.
 - Keep plugins untrusted and isolated per phase 20. A plugin's independence from a server does not grant it host keys, credentials, direct transport, arbitrary network access, or permission to expose data to an external service.
 - If an external service client is explored, define what data leaves the app, which service receives it, what credentials are used, and what the host must disclose before connection.
-- Compare this work with the [inline subcomponents pre-plan](./inline-subcomponents.md). A reusable in-chat widget is not automatically a server-independent room or a federated social service.
+- Compare this work with the [inline subcomponents pre-plan](../unplanned-phases/inline-subcomponents.md). A reusable in-chat widget is not automatically a server-independent room or a federated social service.
 
 ## Decisions for the next planning round
 
@@ -27,9 +27,13 @@ This is a product and threat-model exploration, not approval to build a Twitter-
 - Decide whether an external service integration is display-only, can compose/post, or is out of scope; define credential, consent, data export, and revocation boundaries.
 - Define what can be tested without committing to a first-party public social network, and what findings would stop the effort.
 
+## Exploration outcome
+
+Document the candidate trust/data flows, expected user consent and visibility, risks, bounded prototype if any, and a stop/go decision. Any implementation needs separately approved requirements and tests for the chosen model.
+
 ## Related phases
 
-- [Phase 20: Plugin iframe isolation](../../planned-phases/INDEX.md#phase-20) owns plugin execution, consent, capabilities, and isolation.
-- [Phase 21: Message envelope and blocking crypto](../../planned-phases/INDEX.md#phase-21) owns the app's E2EE and recipient-set guarantees.
-- [Phase 22: Automerge document engine](../../planned-phases/INDEX.md#phase-22) owns shared-document admission and state synchronization if a candidate uses shared documents.
-- [Inline subcomponents for chat and games](./inline-subcomponents.md) explores components hosted inside display contexts, a related but distinct scope.
+- [Phase 20: Plugin iframe isolation](INDEX.md#phase-20) owns plugin execution, consent, capabilities, and isolation.
+- [Phase 21: Message envelope and blocking crypto](INDEX.md#phase-21) owns the app's E2EE and recipient-set guarantees.
+- [Phase 22: Automerge document engine](INDEX.md#phase-22) owns shared-document admission and state synchronization if a candidate uses shared documents.
+- [Inline subcomponents for chat and games](../unplanned-phases/inline-subcomponents.md) explores components hosted inside display contexts, a related but distinct scope.

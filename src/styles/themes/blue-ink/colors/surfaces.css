@@ -9,11 +9,11 @@ a {
   color: inherit;
 }
 
-.app-layout-row[data-carousel-mode='mobile'] .app-layout-pane::before {
+.app-layout-row[data-carousel-mode='mobile'] .app-mobile-panel-header::before {
   background: linear-gradient(90deg, rgba(5, 18, 34, 0.26), rgba(5, 18, 34, 0));
 }
 
-.app-layout-row[data-carousel-mode='mobile'] .app-layout-pane::after {
+.app-layout-row[data-carousel-mode='mobile'] .app-mobile-panel-header::after {
   background: linear-gradient(
     270deg,
     rgba(5, 18, 34, 0.26),
@@ -50,7 +50,8 @@ a {
 }
 
 .app-server-tabs-toggle,
-.app-server-tab {
+.app-server-tab,
+.app-server-scroll {
   --theme-border-color: var(--app-border);
   background: color-mix(in srgb, var(--app-surface) 86%, var(--app-panel));
   color: var(--app-fg);

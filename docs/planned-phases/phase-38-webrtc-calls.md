@@ -41,6 +41,7 @@ introduce a reveal control for a hidden-chat display.
 
 ## Host call UI
 
+- Deliver the room and DM call UI in [phase 38a](INDEX.md#phase-38a) with the call feature.
 - Add trusted-shell call entry, join/leave, mute/camera, participant, reconnect, and failure states in the Chat/Video tab surface.
 - Require explicit browser/device consent and disclose P2P peer IP and TURN routing metadata before joining.
 - Show authoritative encryption, capture, plugin-revocation, and unsupported-browser indicators outside plugin control.

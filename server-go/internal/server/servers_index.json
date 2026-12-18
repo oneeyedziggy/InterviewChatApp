@@ -6,9 +6,19 @@
       "alias": "default"
     },
     {
-      "id": "1f3f398b-8674-4c55-b2b4-810699d69d6d",
-      "dbPath": "/home/oneeyedziggy/codeStuff/InterviewChatApp/server-go/internal/server/servers/1f3f398b-8674-4c55-b2b4-810699d69d6d.sqlite3",
-      "alias": "birch-atlas-pearl-drift"
+      "id": "bb444ea4-de6c-46c9-8f6b-f0498f93984b",
+      "dbPath": "/home/oneeyedziggy/codeStuff/InterviewChatApp/server-go/internal/server/servers/bb444ea4-de6c-46c9-8f6b-f0498f93984b.sqlite3",
+      "alias": "delta-rain-horizon-kingdom"
+    },
+    {
+      "id": "9a09ffe0-9922-49d5-ab92-9a0957b1e512",
+      "dbPath": "/home/oneeyedziggy/codeStuff/InterviewChatApp/server-go/internal/server/servers/9a09ffe0-9922-49d5-ab92-9a0957b1e512.sqlite3",
+      "alias": "barrel-canyon-apron-panda"
+    },
+    {
+      "id": "a78ec069-bbf2-464d-bc27-9b8350a8f82f",
+      "dbPath": "/home/oneeyedziggy/codeStuff/InterviewChatApp/server-go/internal/server/servers/a78ec069-bbf2-464d-bc27-9b8350a8f82f.sqlite3",
+      "alias": "bridge-star-storm-meadow"
     }
   ]
 }

@@ -22,17 +22,33 @@ Completed phases live in [../complete/](../complete/) without filename prefixes 
 | 10 | [COMPLETE] [Accessible primitives](INDEX.md#phase-10) | 09 |
 | 11 | [COMPLETE] [Menu and list systematization](INDEX.md#phase-11) | 10 |
 | 12 | [COMPLETE] [Ownership and notifications](INDEX.md#phase-12) (12a foundation, 12b transfers, 12c UI) | 08 |
+| 12d | [Settings shell](INDEX.md#phase-12d) | 10, 11; first actionable phase |
+| 12e | [Codebase feature audit](INDEX.md#phase-12e) | none; early, repeatable |
+| 12f | [Error handling and user privacy](INDEX.md#phase-12f) | none; early foundation |
+| 12g | [Server menu adjustments](INDEX.md#phase-12g) | 11 |
+| 12h | [Zero-server onboarding](INDEX.md#phase-12h) | 09, 11 |
 | 13 | [Permissions and roles](INDEX.md#phase-13) (13a foundation, 13b editors) | 12a |
+| 13c | [Ownership visibility preferences](INDEX.md#phase-13c) | 12; coordinate with 13b |
 | 14 | [Role-history log](INDEX.md#phase-14) (14a proof) | 13a |
+| 14b | [Role-history UI decision verification](INDEX.md#phase-14b) | 14; no browsable UI |
 | 15 | [Scoped blocking and encrypted notes](INDEX.md#phase-15) (15a–15c) | 14a; 15a also follows 03 |
 | 16 | [Invite-only rooms and membership](INDEX.md#phase-16) (16a foundation, 16b release) | 13a, 14a; 16b also follows 11, 12b and 15a–15c |
 | 17 | [Temporary server-wide administrator access](INDEX.md#phase-17) | 16b |
+| 17a | [Temporary access UI](INDEX.md#phase-17a) | 16b; deliver with 17 |
 | 18 | [Deletion and recovery](INDEX.md#phase-18) | 12b, 16b, 17, 11 |
-| 19 | [Design foundation verification](INDEX.md#phase-19) | 18 |
+| 18a | [Local notes and aliases](INDEX.md#phase-18a) | 11; coordinate lifecycle with 18 |
+| 19 | [Design foundation verification](INDEX.md#phase-19) | 18, 12d, 12g, 12h |
 | 20 | [Plugin iframe isolation (QuickJS ? LEGACY)](INDEX.md#phase-20) | 08 |
+| 20a | [Plugin consent UI](INDEX.md#phase-20a) | 08; deliver required consent with 20 |
 | 21 | [Message envelope and blocking crypto (msg-v3)](INDEX.md#phase-21) | 15a, 15b, 20 |
+| 21a | [Encryption and trust UI](INDEX.md#phase-21a) | 15a, 15b, 20; deliver relevant states with 21 and 23 |
 | 22 | [Automerge document engine](INDEX.md#phase-22) | 20, 21 |
+| 22a | [Shared-document conflict UI](INDEX.md#phase-22a) | 20, 21; deliver relevant recovery with 22 |
 | 23 | [Chat sync on Automerge](INDEX.md#phase-23) | 22 |
+| 23a | [Notification and mute settings](INDEX.md#phase-23a) | 23; coordinate with 23b |
+| 23b | [Room and user references and pings](INDEX.md#phase-23b) | 23; coordinate with 23a |
+| 23c | [Room sub-tabs](INDEX.md#phase-23c) | 16, 20, 19; calendar prerequisite scope open |
+| 23d | [Server-independent experience exploration](INDEX.md#phase-23d) | none for exploration; implementation separately gated |
 | 24 | [Reactions: contract](INDEX.md#phase-24) | 23 |
 | 25 | [Reactions: transport and persistence](INDEX.md#phase-25) | 24 |
 | 26 | [Reactions: client sync and projection](INDEX.md#phase-26) | 25 |
@@ -47,11 +63,15 @@ Completed phases live in [../complete/](../complete/) without filename prefixes 
 | 35 | [Opt-in decorative effects](INDEX.md#phase-35) | 34 |
 | 36 | [Expressive-theme validation](INDEX.md#phase-36) | 35 |
 | 37 | [Governance and voting](INDEX.md#phase-37) | 12, 13, 14, 16, 17, 18 |
+| 37a | [Governance UI](INDEX.md#phase-37a) | approved governance specification; deliver with 37 |
 | 38 | [WebRTC calls](INDEX.md#phase-38) | 20, 21 |
+| 38a | [Calls UI](INDEX.md#phase-38a) | 20, 21; deliver with 38 |
 | ? | [Deferred: MLS implementation status](INDEX.md#mls-status) | ? |
 
 ## Tracks
 
+- **Immediate and cross-cutting:** 12d settings is first; 12e audit and 12f privacy-safe errors run early alongside independent tracks. 12g server menus and 12h onboarding precede their 19 verification.
+- **Personal workspace:** 13c ownership visibility coordinates with 13b; 18a local notes and aliases coordinates with 18 lifecycle and 19 workspace work without blocking unrelated deletion.
 - **Cleanup and refactor:** 02 ? 03 ? 04 ? 05 ? 06 ? 07 ? 08.
 - **Design foundation:** 02 ? 09 ? 10 ? 11, running in parallel with the refactors. It merges back at 18 (deletion UI), then 19.
 - **Ownership, roles and blocking:** 08 -> 12a -> 13a -> 14a; 11 + 12b + 13b + 15c -> 12c UI; then the subphase dependencies below. Phase 18 follows ownership transfer, private-room release, temporary access, and phase 11 UI.
@@ -59,6 +79,8 @@ Completed phases live in [../complete/](../complete/) without filename prefixes 
 - **Reactions:** 23 ? 24?28; then 28 + 14 ? 29?32.
 - **Expressive themes:** 19 ? 33 ? 34 ? 35 ? 36.
 - **Late phases:** 12 + 13 + 14 + 16 + 17 + 18 -> 37 (governance); 20 + 21 -> 38 (WebRTC).
+- **User-facing release work:** 17a, 20a, 21a, 22a, 37a and 38a are coordinated with their owning phase and are release requirements where applicable, not reasons to ship an incomplete owner first. Phase 14b verifies an already-decided absence of browsable history UI.
+- **Further workspace/chat:** 23a and 23b follow chat sync; 23c sub-tabs need a scoped calendar decision. 23d is exploration only and does not approve any server-independent product.
 
 ### Ownership, permissions and private-room subphase order
 

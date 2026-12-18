@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Socket } from './websocketClient';
+import { getDmParticipants, isDmRoom } from './dmRooms';
 
 export type RoomOwnershipStatus = {
   explicit: string[];
@@ -44,6 +45,20 @@ const normalizeIds = (value: unknown): string[] => {
 };
 
 export const getOwnershipSnapshot = () => ownershipSnapshot;
+
+export const isProtectedOwner = (
+  snapshot: OwnershipSnapshot,
+  userId: string,
+  roomId?: string,
+  room?: string,
+): boolean => {
+  if (room && isDmRoom(room)) {
+    return !!getDmParticipants(room)?.includes(userId) &&
+      snapshot.serverOwners.includes(userId);
+  }
+  return snapshot.serverOwners.includes(userId) ||
+    (!!roomId && !!snapshot.roomOwners[roomId]?.effective.includes(userId));
+};
 
 export const getLatestOwnershipEvent = () => latestOwnershipEvent;
 
@@ -114,21 +129,31 @@ export const mutateServerOwner = async (
   if (!socket || !keys?.userId || !keys.sessionId) {
     throw new Error('Reconnect and verify your account before changing ownership.');
   }
+  const request = socket.request;
+  if (!request) {
+    throw new Error('This connection does not support ownership changes.');
+  }
   const event =
     action === 'add'
       ? 'clientServerOwnerAdd'
       : action === 'transfer'
         ? 'clientServerOwnerTransfer'
         : 'clientServerOwnerRelinquish';
-  const response = await socket.request(
+  const response = await request.call(
+    socket,
     event,
     targetUserId ? { targetUserId } : {},
   );
-  if (response.outcome !== 'success') {
+  if (!response.outcome.success) {
     throw new Error(
-      response.result?.message
-        ? String(response.result.message)
-        : 'The ownership change could not be confirmed.',
+      response.outcome.message ||
+        (typeof response.result?.message === 'string'
+          ? response.result.message
+          : undefined) ||
+        (response.outcome.code
+          ? `Ownership change failed (${response.outcome.code}).`
+          : undefined) ||
+        'The ownership change could not be confirmed.',
     );
   }
   if (response.result && response.result.success === false) {
@@ -151,6 +176,10 @@ export const mutateRoomOwner = async (
   if (!socket || !keys?.userId || !keys.sessionId) {
     throw new Error('Reconnect and verify your account before changing ownership.');
   }
+  const request = socket.request;
+  if (!request) {
+    throw new Error('This connection does not support ownership changes.');
+  }
   if (!roomId) throw new Error('Missing authoritative room identity.');
   const event =
     action === 'add'
@@ -158,15 +187,20 @@ export const mutateRoomOwner = async (
       : action === 'transfer'
         ? 'clientRoomOwnerTransfer'
         : 'clientRoomOwnerRelinquish';
-  const response = await socket.request(event, {
+  const response = await request.call(socket, event, {
     roomId,
     ...(targetUserId ? { targetUserId } : {}),
   });
-  if (response.outcome !== 'success') {
+  if (!response.outcome.success) {
     throw new Error(
-      response.result?.message
-        ? String(response.result.message)
-        : 'The ownership change could not be confirmed.',
+      response.outcome.message ||
+        (typeof response.result?.message === 'string'
+          ? response.result.message
+          : undefined) ||
+        (response.outcome.code
+          ? `Ownership change failed (${response.outcome.code}).`
+          : undefined) ||
+        'The ownership change could not be confirmed.',
     );
   }
   if (response.result && response.result.success === false) {

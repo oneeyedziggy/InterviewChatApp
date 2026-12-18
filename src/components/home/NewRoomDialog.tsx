@@ -13,7 +13,7 @@ import {
 import type { RoomOrganization } from '../../utils/homeSocket/categoryOrganization';
 import type { RoomCategorySelection } from '../../contexts/home/homePageTypes';
 import { normalizeRoomName } from '../../utils/unicode';
-import { nameLengthError } from '../../utils/nameValidation';
+import { limitNameLength, nameLengthError } from '../../utils/nameValidation';
 
 export const NewRoomDialog = ({
   categoryId,
@@ -205,7 +205,7 @@ export const NewRoomDialog = ({
           autoComplete="off"
           aria-invalid={!!validationError}
           aria-describedby={validationError ? 'new-room-name-error' : undefined}
-          onChange={(event) => setRoomName(event.target.value)}
+          onChange={(event) => setRoomName(limitNameLength(event.target.value))}
           onKeyDown={(event) => {
             if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
               event.preventDefault();

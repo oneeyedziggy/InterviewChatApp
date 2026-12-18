@@ -704,6 +704,7 @@ func (cs *ChatServer) broadcastUserListUpdate() {
 	for user, lastSeen := range cs.userLastSeen {
 		userLastSeenCopy[user] = lastSeen
 	}
+	userJoinOrder := cs.userJoinOrderLocked()
 	cs.mu.RUnlock()
 
 	if nsp == nil {
@@ -715,9 +716,27 @@ func (cs *ChatServer) broadcastUserListUpdate() {
 		"loggedInUsers": loggedInUsers,
 		"activeUsers":   activeUsers,
 		"userLastSeen":  userLastSeenCopy,
+		"userJoinOrder": userJoinOrder,
 	}
 	cs.emitNamespaceSigned(nsp, EventServerUserListUpdate, userListData)
 	log.Printf("[broadcastUserListUpdate] ✓ Broadcasted user list (%d logged in, %d active)", len(loggedInUsers), len(activeUsers))
+}
+
+// userJoinOrderLocked exposes relative join order rather than exact join timestamps.
+func (cs *ChatServer) userJoinOrderLocked() []string {
+	order := make([]string, 0, len(cs.userJoinedAt))
+	for userID, joinedAt := range cs.userJoinedAt {
+		if joinedAt > 0 && cs.userPubKeys[userID] != "" {
+			order = append(order, userID)
+		}
+	}
+	sort.Slice(order, func(i, j int) bool {
+		if cs.userJoinedAt[order[i]] == cs.userJoinedAt[order[j]] {
+			return order[i] < order[j]
+		}
+		return cs.userJoinedAt[order[i]] < cs.userJoinedAt[order[j]]
+	})
+	return order
 }
 
 func (cs *ChatServer) registerUserFromAuth(userID, socketID string) {

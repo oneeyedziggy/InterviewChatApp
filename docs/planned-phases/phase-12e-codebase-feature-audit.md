@@ -1,6 +1,6 @@
-# Codebase feature audit
+# Phase 12e: Codebase feature audit
 
-Status: Unplanned; repeatable review task.
+Status: Planned; repeatable review task. Start early alongside other tracks and revisit before finalizing affected user interfaces. Findings do not automatically block unrelated phases.
 
 Scan the complete client and server codebase for implemented or partially implemented user/admin-facing features that are not represented by complete UI behavior or an existing planned-phase UI contract.
 

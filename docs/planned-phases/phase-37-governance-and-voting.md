@@ -8,6 +8,7 @@ Earlier work may prepare a small typed allow/deny policy seam that can later rep
 
 ## UI prerequisites before implementation
 
+- Coordinate the separately specified UI in [phase 37a](INDEX.md#phase-37a) with this feature's release.
 - A separate approved specification must define proposal creation, eligible-voter display, ballots, interim visibility, deadlines, cancellation, option/tie/quorum states, results, and execution failure surfaces.
 - UI must distinguish pending proposal approval from successful action execution and never represent a passed vote as a completed protected action.
 - Hidden-room proposals and eligible voters must not leak room identity or membership through server-wide surfaces.

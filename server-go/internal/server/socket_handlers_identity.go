@@ -452,6 +452,7 @@ func (cs *ChatServer) handleRequestInitialData(socket wsrt.ServerSocket, data in
 	for user, lastSeen := range cs.userLastSeen {
 		userLastSeenCopy[user] = lastSeen
 	}
+	userJoinOrder := cs.userJoinOrderLocked()
 	cs.mu.RUnlock()
 
 	loggedInUsers, activeUsers := cs.getUserLists()
@@ -501,6 +502,7 @@ func (cs *ChatServer) handleRequestInitialData(socket wsrt.ServerSocket, data in
 		"userPubKeysUpdatedAt": userPubKeysUpdatedAtCopy,
 		"roomMembers":          roomMembersCopy,
 		"userLastSeen":         userLastSeenCopy,
+		"userJoinOrder":        userJoinOrder,
 		"currentUserId":        requestUserID,
 		"organization":         organization,
 		"ownership": map[string]interface{}{

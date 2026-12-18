@@ -1,9 +1,11 @@
 import {
-  useCallback,
   useEffect,
+  useLayoutEffect,
+  useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent,
+  type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
 import { styled } from 'styled-components';
@@ -25,9 +27,21 @@ import { handleContextMenuKeyDown } from '../utils/contextMenuKeyboard';
 import { OwnershipDialog } from './OwnershipDialog';
 import {
   useOwnershipSnapshot,
+  isProtectedOwner,
   type OwnershipSnapshot,
 } from '../utils/ownership';
 import type { Socket } from '../utils/websocketClient';
+import { SortPill } from './SortPill';
+import { isDmRoom } from '../utils/dmRooms';
+import { showInPageAlert } from '../utils/inPageDialog';
+
+type UserSortMode = 'role' | 'alphabetical' | 'activity' | 'join';
+const USER_SORT_OPTIONS: ReadonlyArray<{ value: UserSortMode; label: string; shortLabel: string }> = [
+  { value: 'role', label: 'Role', shortLabel: 'Role' },
+  { value: 'alphabetical', label: 'Alphabetical', shortLabel: 'A-Z' },
+  { value: 'activity', label: 'Activity', shortLabel: 'Activity' },
+  { value: 'join', label: 'Join date', shortLabel: 'Join' },
+];
 
 const MenuButton = styled.button`
   display: inline-flex;
@@ -41,6 +55,7 @@ const MenuButton = styled.button`
   background: #f3f6fb;
   cursor: pointer;
   padding: 0;
+  margin-left: 6px;
   font-size: 17px;
   font-weight: 800;
   line-height: 1;
@@ -126,6 +141,8 @@ type UserListPanelProps = {
   loggedInUsers: string[];
   activeUsers: string[];
   userLastSeen: Record<string, number>;
+  userJoinOrder?: string[];
+  moderatorIds?: readonly string[];
   blockedUsers: string[];
   onMessageUser: (user: string) => void;
   onSendPublicKey: (user: string) => void;
@@ -134,6 +151,7 @@ type UserListPanelProps = {
   currentRoomId?: string;
   currentRoomLabel?: string;
   socket?: Socket;
+  headingActions?: ReactNode;
 };
 
 const UserListEntry = ({
@@ -149,6 +167,7 @@ const UserListEntry = ({
   socket,
   currentUserId,
   ownership,
+  moderator,
 }: {
   user: string;
   loggedIn: boolean;
@@ -162,12 +181,19 @@ const UserListEntry = ({
   socket?: Socket;
   currentUserId?: string;
   ownership: OwnershipSnapshot;
+  moderator: boolean;
 }) => {
   const [menuAnchor, setMenuAnchor] = useState<DOMRect | null>(null);
   const [pending, setPending] = useState<PendingAction | null>(null);
-  const [ownershipScope, setOwnershipScope] = useState<
-    'server' | 'room' | null
-  >(null);
+  const [ownershipAction, setOwnershipAction] = useState<{
+    scope: 'server' | 'room';
+    action?: 'add' | 'transfer';
+  } | null>(null);
+  const [submenuAnchor, setSubmenuAnchor] = useState<DOMRect | null>(null);
+  const [submenuPosition, setSubmenuPosition] = useState({ left: 0, top: 0 });
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const ownershipButton = useRef<HTMLButtonElement>(null);
+  const submenu = useRef<HTMLDivElement>(null);
 
   const isSelf = user === currentUserId;
   const label = getUserDisplayLabel(user);
@@ -186,11 +212,17 @@ const UserListEntry = ({
   const currentUserIsRoomOwner =
     !!currentRoomId && !!currentUserId && roomOwnerIds.includes(currentUserId);
   const ownerLabel = label === user ? label : `${label} [${user}]`;
+  const protectedUser =
+    isProtectedOwner(ownership, user, currentRoomId, currentRoomLabel) ||
+    (moderator && (!currentRoomLabel || !isDmRoom(currentRoomLabel)));
 
   useEffect(() => {
     if (!menuAnchor) return;
-    const close = () => setMenuAnchor(null);
-    const closeViaSharedSignal = () => setMenuAnchor(null);
+    const close = () => {
+      setMenuAnchor(null);
+      setSubmenuAnchor(null);
+    };
+    const closeViaSharedSignal = close;
     document.addEventListener('mousedown', close);
     window.addEventListener(CONTEXT_MENU_CLOSE_EVENT, closeViaSharedSignal);
     return () => {
@@ -201,6 +233,29 @@ const UserListEntry = ({
       );
     };
   }, [menuAnchor]);
+
+  useLayoutEffect(() => {
+    if (!submenuAnchor || !submenu.current) return;
+    const position = () => {
+      const bounds = submenu.current?.getBoundingClientRect();
+      if (!bounds) return;
+      const left = submenuAnchor.right + bounds.width <= window.innerWidth - 8
+        ? submenuAnchor.right
+        : submenuAnchor.left - bounds.width;
+      setSubmenuPosition({
+        left: Math.max(8, Math.min(left, window.innerWidth - bounds.width - 8)),
+        top: Math.max(8, Math.min(submenuAnchor.top, window.innerHeight - bounds.height - 8)),
+      });
+    };
+    position();
+    submenu.current.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
+    window.addEventListener('resize', position);
+    window.addEventListener('scroll', position, true);
+    return () => {
+      window.removeEventListener('resize', position);
+      window.removeEventListener('scroll', position, true);
+    };
+  }, [submenuAnchor]);
 
   const openConfirm = (type: 'block' | 'sendKey', e: React.MouseEvent) => {
     const anchor = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -240,6 +295,7 @@ const UserListEntry = ({
         </OwnershipBadge>
       )}
       <MenuButton
+        ref={menuButton}
         type="button"
         aria-label={`Actions for ${label}`}
         title={`Actions for ${ownerLabel}`}
@@ -249,6 +305,7 @@ const UserListEntry = ({
             e.currentTarget as HTMLElement
           ).getBoundingClientRect();
           setPending(null);
+          setSubmenuAnchor(null);
           setMenuAnchor((current) => {
             const next = current ? null : anchor;
             if (!current) {
@@ -270,7 +327,11 @@ const UserListEntry = ({
             $minWidth={150}
             onMouseDown={(e: MouseEvent<HTMLElement>) => e.stopPropagation()}
             onKeyDown={(event: ReactKeyboardEvent<HTMLElement>) =>
-              handleContextMenuKeyDown(event, () => setMenuAnchor(null))
+              handleContextMenuKeyDown(event, () => {
+                setMenuAnchor(null);
+                setSubmenuAnchor(null);
+                menuButton.current?.focus();
+              })
             }
           >
             <ContextMenuItem
@@ -304,7 +365,7 @@ const UserListEntry = ({
               >
                 Unblock
               </ContextMenuItem>
-            ) : !isSelf ? (
+            ) : !isSelf && !protectedUser ? (
               <ContextMenuItem
                 type="button"
                 role="menuitem"
@@ -316,45 +377,89 @@ const UserListEntry = ({
                 Block
               </ContextMenuItem>
             ) : null}
-            {currentUserIsServerOwner &&
-              (isSelf || !serverOwner) && (
-                <ContextMenuItem
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMenuAnchor(null);
-                    setOwnershipScope('server');
-                  }}
-                >
-                  {isSelf ? 'Manage server ownership' : 'Add as server co-owner'}
-                </ContextMenuItem>
-              )}
-            {currentUserIsRoomOwner &&
-              currentRoomId &&
-              (isSelf || !roomOwner) && (
-                <ContextMenuItem
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMenuAnchor(null);
-                    setOwnershipScope('room');
-                  }}
-                >
-                  {isSelf ? 'Manage room ownership' : 'Add as room co-owner'}
-                </ContextMenuItem>
-              )}
+            {((currentUserIsServerOwner && (isSelf || !serverOwner)) ||
+              (currentUserIsRoomOwner && (isSelf || !roomOwner)) ||
+              (!isSelf && (currentUserIsServerOwner || currentUserIsRoomOwner))) && (
+              <ContextMenuItem
+                ref={ownershipButton}
+                type="button"
+                role="menuitem"
+                aria-haspopup="menu"
+                aria-expanded={!!submenuAnchor}
+                onClick={(event) => setSubmenuAnchor(
+                  submenuAnchor ? null : event.currentTarget.getBoundingClientRect(),
+                )}
+                onKeyDown={(event) => {
+                  if (event.key === 'ArrowRight') {
+                    event.preventDefault();
+                    setSubmenuAnchor(event.currentTarget.getBoundingClientRect());
+                  }
+                }}
+              >
+                Ownership <span aria-hidden="true">▸</span>
+              </ContextMenuItem>
+            )}
           </ContextMenuSurface>,
           document.body,
         )}
-      {ownershipScope && (
+      {menuAnchor && submenuAnchor && createPortal(
+        <ContextMenuSurface
+          ref={submenu}
+          role="menu"
+          aria-label="Ownership"
+          $top={submenuPosition.top}
+          $left={submenuPosition.left}
+          $zIndex={12011}
+          $minWidth={195}
+          onMouseDown={(event: MouseEvent<HTMLElement>) => event.stopPropagation()}
+          onKeyDown={(event: ReactKeyboardEvent<HTMLElement>) => {
+            event.stopPropagation();
+            if (event.key === 'ArrowLeft' || event.key === 'Escape') {
+              event.preventDefault();
+              setSubmenuAnchor(null);
+              ownershipButton.current?.focus();
+            } else {
+              handleContextMenuKeyDown(event, () => {});
+            }
+          }}
+        >
+          {(['server', 'room'] as const).flatMap((scope) => {
+            const allowed = scope === 'server' ? currentUserIsServerOwner : currentUserIsRoomOwner;
+            const targetIsOwner = scope === 'server' ? serverOwner : roomOwner;
+            if (!allowed) return [];
+            const open = (action?: 'add' | 'transfer') => {
+              menuButton.current?.focus();
+              setMenuAnchor(null);
+              setSubmenuAnchor(null);
+              setOwnershipAction({ scope, action });
+            };
+            if (isSelf) return [
+              <ContextMenuItem key={scope} type="button" role="menuitem" onClick={() => open()}>
+                Manage {scope} ownership
+              </ContextMenuItem>,
+            ];
+            const actions: ('add' | 'transfer')[] = targetIsOwner
+              ? ['transfer']
+              : ['add', 'transfer'];
+            return actions.map((action) => (
+              <ContextMenuItem key={`${scope}-${action}`} type="button" role="menuitem" onClick={() => open(action)}>
+                {action === 'add' ? `Add as ${scope} co-owner` : `Transfer ${scope} ownership`}
+              </ContextMenuItem>
+            ));
+          })}
+        </ContextMenuSurface>,
+        document.body,
+      )}
+      {ownershipAction && (
         <OwnershipDialog
           open
-          scope={ownershipScope}
-          roomId={ownershipScope === 'room' ? currentRoomId : undefined}
-          roomLabel={ownershipScope === 'room' ? currentRoomLabel : undefined}
+          scope={ownershipAction.scope}
+          action={ownershipAction.action}
+          roomId={ownershipAction.scope === 'room' ? currentRoomId : undefined}
+          roomLabel={ownershipAction.scope === 'room' ? currentRoomLabel : undefined}
           initialTargetUserId={isSelf ? undefined : user}
           socket={socket}
-          onClose={() => setOwnershipScope(null)}
+          onClose={() => setOwnershipAction(null)}
         />
       )}
       {pending?.type === 'block' && pending.user === user && (
@@ -364,7 +469,11 @@ const UserListEntry = ({
           variant="danger"
           anchorRect={pending.anchor}
           onConfirm={() => {
-            onBlockUser(user);
+            if (protectedUser) {
+              showInPageAlert('This user is protected from blocking in this scope.');
+            } else {
+              onBlockUser(user);
+            }
             setPending(null);
           }}
           onCancel={() => setPending(null)}
@@ -391,6 +500,8 @@ export const UserListPanel = ({
   loggedInUsers,
   activeUsers,
   userLastSeen,
+  userJoinOrder,
+  moderatorIds = [],
   blockedUsers,
   onMessageUser,
   onSendPublicKey,
@@ -399,13 +510,33 @@ export const UserListPanel = ({
   currentRoomId,
   currentRoomLabel,
   socket,
+  headingActions,
 }: UserListPanelProps) => {
   const ownership = useOwnershipSnapshot();
   const currentUserId = getCurrentUserId();
-  const sortByLastSeen = useCallback(
-    (a: string, b: string) => (userLastSeen[b] || 0) - (userLastSeen[a] || 0),
-    [userLastSeen],
-  );
+  const [sortMode, setSortMode] = useState<UserSortMode>('role');
+  const joinRanks = new Map(userJoinOrder?.map((user, index) => [user, index]));
+  const owners = new Set([
+    ...ownership.serverOwners,
+    ...(currentRoomId ? ownership.roomOwners[currentRoomId]?.effective ?? [] : []),
+  ]);
+  const moderators = new Set(moderatorIds);
+  const compareNames = (a: string, b: string) => {
+    const first = getUserDisplayLabel(a);
+    const second = getUserDisplayLabel(b);
+    return Number(!/^[0-9]/.test(first)) - Number(!/^[0-9]/.test(second)) ||
+      first.localeCompare(second, undefined, { sensitivity: 'base', numeric: true }) ||
+      a.localeCompare(b);
+  };
+  const compareUsers = (a: string, b: string) => {
+    if (sortMode === 'activity') {
+      return (userLastSeen[b] ?? 0) - (userLastSeen[a] ?? 0) || compareNames(a, b);
+    }
+    if (sortMode === 'join') {
+      return (joinRanks.get(a) ?? Infinity) - (joinRanks.get(b) ?? Infinity) || compareNames(a, b);
+    }
+    return compareNames(a, b);
+  };
 
   const blockedSet = new Set(blockedUsers.filter((u) => u !== 'undefined'));
   const blockedKeysById = new Map(
@@ -417,40 +548,57 @@ export const UserListPanel = ({
   const isBlocked = (user: string) =>
     blockedKeysById.has(user) || isUserBlocked(user);
 
-  const loggedInSorted = loggedInUsers
-    .filter((u) => u !== 'undefined')
-    .sort(sortByLastSeen);
-  const activeSorted = activeUsers
-    .filter((u) => u !== 'undefined' && !loggedInUsers.includes(u))
-    .sort(sortByLastSeen);
-
-  const filteredLoggedIn = loggedInSorted.filter((u) => !isBlocked(u));
-  const filteredActive = activeSorted.filter((u) => !isBlocked(u));
-
-  const blockedFromLists = [...loggedInSorted, ...activeSorted].filter((u) =>
-    isBlocked(u),
-  );
+  const listedUsers = Array.from(new Set([...loggedInUsers, ...activeUsers]))
+    .filter((user) => user && user !== 'undefined');
+  const visibleUsers = listedUsers.filter((user) => !isBlocked(user)).sort(compareUsers);
+  const blockedFromLists = listedUsers.filter(isBlocked);
   const blockedDetached = Array.from(blockedKeysById.keys()).filter(
-    (u) =>
-      u !== 'undefined' &&
-      !loggedInSorted.includes(u) &&
-      !activeSorted.includes(u),
+    (u) => u !== 'undefined' && !listedUsers.includes(u),
   );
   const blockedList = Array.from(
     new Set([...blockedFromLists, ...blockedDetached]),
-  ).sort(sortByLastSeen);
+  ).sort(compareUsers);
+  const groups = sortMode === 'role'
+    ? [
+        { label: 'Owners', users: visibleUsers.filter((user) => owners.has(user)) },
+        { label: 'Moderators', users: visibleUsers.filter((user) => !owners.has(user) && moderators.has(user)) },
+        { label: 'Members', users: visibleUsers.filter((user) => !owners.has(user) && !moderators.has(user)) },
+      ]
+    : [{ label: 'Users', users: visibleUsers }];
 
   return (
     <>
+      <div className="app-people-controls">
+        {headingActions && (
+          <div className="app-people-heading">
+            <div className="app-people-heading-labels">
+              <span>Users</span>
+              <span>User order</span>
+            </div>
+            {headingActions}
+          </div>
+        )}
+        <SortPill
+          label="User order"
+          name="user-order"
+          options={USER_SORT_OPTIONS}
+          value={sortMode}
+          onChange={setSortMode}
+          hideLegend={!!headingActions}
+        />
+      </div>
+      {sortMode === 'join' && !userJoinOrder && (
+        <div role="status">Join order is unavailable.</div>
+      )}
       <ScrollableDiv $padding="0 2px 0 0" $border="none">
-        {filteredLoggedIn.length > 0 && (
-          <>
-            <SectionLabel>Logged In ({filteredLoggedIn.length}):</SectionLabel>
-            {filteredLoggedIn.map((user) => (
+        {groups.map(({ label, users }) => users.length > 0 && (
+          <div key={label}>
+            <SectionLabel>{label} ({users.length}):</SectionLabel>
+            {users.map((user) => (
               <UserListEntry
                 key={user}
                 user={user}
-                loggedIn
+                loggedIn={loggedInUsers.includes(user)}
                 blocked={isBlocked(user)}
                 onMessageUser={onMessageUser}
                 onSendPublicKey={onSendPublicKey}
@@ -461,44 +609,17 @@ export const UserListPanel = ({
                 socket={socket}
                 currentUserId={currentUserId}
                 ownership={ownership}
+                moderator={moderators.has(user)}
               />
             ))}
-          </>
-        )}
-        {filteredActive.length > 0 && (
-          <>
-            <SectionLabel
-              style={{
-                marginTop: filteredLoggedIn.length > 0 ? '8px' : '4px',
-              }}
-            >
-              Active (Not Logged In) ({filteredActive.length}):
-            </SectionLabel>
-            {filteredActive.map((user) => (
-              <UserListEntry
-                key={user}
-                user={user}
-                loggedIn={false}
-                blocked={isBlocked(user)}
-                onMessageUser={onMessageUser}
-                onSendPublicKey={onSendPublicKey}
-                onBlockUser={onBlockUser}
-                onUnblockUser={onUnblockUser}
-                currentRoomId={currentRoomId}
-                currentRoomLabel={currentRoomLabel}
-                socket={socket}
-                currentUserId={currentUserId}
-                ownership={ownership}
-              />
-            ))}
-          </>
-        )}
+          </div>
+        ))}
         {blockedList.length > 0 && (
           <>
             <SectionLabel
               style={{
                 marginTop:
-                  filteredLoggedIn.length > 0 || filteredActive.length > 0
+                  visibleUsers.length > 0
                     ? '8px'
                     : '4px',
               }}
@@ -520,12 +641,12 @@ export const UserListPanel = ({
                 socket={socket}
                 currentUserId={currentUserId}
                 ownership={ownership}
+                moderator={moderators.has(user)}
               />
             ))}
           </>
         )}
-        {filteredLoggedIn.length === 0 &&
-          filteredActive.length === 0 &&
+        {visibleUsers.length === 0 &&
           blockedList.length === 0 && (
             <div style={{ fontSize: '12px', color: '#999', padding: '4px' }}>
               No users

@@ -1,6 +1,6 @@
-# Room and user references, navigation, and pings
+# Phase 23b: Room and user references, navigation, and pings
 
-Status: Pre-plan; syntax, scope, and ping behavior are open.
+Status: Planned after [phase 23](INDEX.md#phase-23); syntax, scope, and ping behavior are open. Coordinate contract decisions with phases 23 and 23a.
 
 ## Goal
 
@@ -22,9 +22,13 @@ Explore `#` references to rooms and `@` references to users that help people nav
 - Define how deleted/departed users or rooms, edits, quoted text, pasted text, and non-text components affect references and notification state.
 - Decide whether broad role/group mentions are excluded initially or need a separately permissioned design.
 
+## Verification
+
+Test stable IDs with duplicate or renamed users/rooms, accessible selection, edited and deleted targets, permissions and private-room navigation, recipient eligibility, and the approved mute interaction. Verify encrypted payloads contain the targets and server-visible metadata does not expose plaintext mentions.
+
 ## Related phases
 
-- [Phase 11: Menu and list systematization](../../planned-phases/INDEX.md#phase-11) informs accessible navigation and selection behavior.
-- [Phase 21: Message envelope and blocking crypto](../../planned-phases/INDEX.md#phase-21) owns encrypted message contents and recipient eligibility.
-- [Phase 23: Chat sync on Automerge](../../planned-phases/INDEX.md#phase-23) owns message semantics, unread state, edits, and delivery.
-- [Room, category, and server notification and mute settings](./room-category-server-notification-mutes.md) must define how ping alerts interact with mutes.
+- [Phase 11: Menu and list systematization](INDEX.md#phase-11) informs accessible navigation and selection behavior.
+- [Phase 21: Message envelope and blocking crypto](INDEX.md#phase-21) owns encrypted message contents and recipient eligibility.
+- [Phase 23: Chat sync on Automerge](INDEX.md#phase-23) owns message semantics, unread state, edits, and delivery.
+- [Room, category, and server notification and mute settings](INDEX.md#phase-23a) must define how ping alerts interact with mutes.

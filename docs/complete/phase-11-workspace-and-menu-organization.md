@@ -12,6 +12,11 @@
 
 ## Goal and boundaries
 
+Post-completion user-directed change: workspace invite creation and management
+are in the People panel beside Users, above the list. The mobile conversation
+uses its navigation header instead of a second conversation header. Earlier
+completion notes describing the conversation-header placement are historical.
+
 Establish a coherent, accessible system for menus throughout the app, including contextual actions, settings, popovers and nested menus. Start from actual tasks and existing behavior, not a particular screenshot or a prescribed catalog of menu items. Audit other list displays for consistency appropriate to their purpose, without treating every list as a menu or forcing unrelated interactions into the same component.
 
 The [workspace visual brief and conceptual mockup](../planned-phases/INDEX.md#phase-09--workspace-reference-and-composition) belong to phase 09; [phase 10](../planned-phases/INDEX.md#phase-10) owns foundational accessibility primitives, and [phase 19](../planned-phases/INDEX.md#phase-19) verifies the integrated design. This phase consumes those foundations and owns the cross-app menu system and its application. Preserve chat behavior, navigation, security boundaries, categories, confirmations and supported actions; behavioral changes remain separate, explicitly approved work.
@@ -26,7 +31,7 @@ The [workspace visual brief and conceptual mockup](../planned-phases/INDEX.md#ph
 | Room/category overflow | Disclosure-style or command controls | Object actions remain in the room/category rows | Domain mutations stay local; dialogs own confirmation |
 | Message overflow | Command menu | Object actions remain on the message | Shared context-menu surface and confirm popover |
 | People user overflow | Command menu | Object actions remain on the user row; ownership badges and user-target co-owner actions live here | Shared context-menu surface, ownership dialog and confirm popover |
-| Invite create/manage/copy | Workspace action surface | One entry in the conversation header, not the People panel | Invite domain component owns create, list, copy and revoke |
+| Invite create/manage/copy | Workspace action surface | People panel beside Users, above the list | Invite domain component owns create, list, copy and revoke |
 | Theme mode | Segmented selection | Top of People panel; never duplicated in Settings | Shared theme controller and system/light/dark persistence |
 | Settings, architecture diagnostics, sign out | Anchored secondary actions | Bottom of the independently scrolling People panel | Preserve secondary placement and sign-out confirmation behavior |
 | Room/category list and People list | Ordinary navigation/content lists | Not ARIA menus; preserve distinct selection and content semantics | Shared layout and density tokens, with context-specific virtualization and actions |
@@ -46,7 +51,7 @@ Status: agreed action-placement constraints, not a pixel-perfect layout or a req
 
 - Keep actions with their object: server actions on servers, room actions on rooms, and user actions on users. Avoid duplicate entry points in the same view.
 - Server settings contain server permissions/roles and member/invite management; leave and owner-only delete remain distinct. Room settings contain room permissions/roles, members/invites and visibility; hide and eligible-room delete remain distinct, with discoverable hidden-room restore. Server authorization remains mandatory.
-- Keep one workspace Invite people entry in the conversation header and one Add room entry. The invite entry reaches create and existing invite management/view/copy; opening it does not itself create an invite. Room-specific invitations remain in that room's membership/settings surface.
+- Keep workspace invite creation and management in the People panel beside Users, above the list, and one Add room entry. Opening invite management does not itself create an invite. Room-specific invitations remain in that room's membership/settings surface.
 - Keep System / Light / Dark visible at the top of the People panel, including mobile. Settings is anchored below its scrolling content; Appearance contains family, density when supported, accessibility overrides, opt-in effects and theme import/export, but not a duplicate mode selector. About/diagnostics and sign out remain secondary settings actions.
 - Retain existing capabilities and confirmations; do not invent account-management operations or alter key transfer. New permanent deletion remains separately permission-checked work in [phase 18](../planned-phases/INDEX.md#phase-18).
 

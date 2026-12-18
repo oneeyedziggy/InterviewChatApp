@@ -1,6 +1,6 @@
-# Phase 22a: Shared-document conflict UI pre-plan
+# Phase 22a: Shared-document conflict UI
 
-Status: Pre-plan; implementation details are open.
+Status: Planned with [phase 22](INDEX.md#phase-22); implementation details are open. Deliver host-visible recovery with the corresponding conflict behavior.
 
 Plan host-visible explanations for blocked or otherwise conflicted shared mutations. Cover buffered, blocked, forked, rebase, retry, unequal collaboration state, and stale/incomplete policy state without claiming server-verifiable recipient completeness.
 
@@ -19,4 +19,8 @@ Plan host-visible explanations for blocked or otherwise conflicted shared mutati
 
 These are design references, not an instruction to copy their data model. Phase 22's policy checks, encrypted audience boundaries, and fail-closed rejection behavior remain authoritative.
 
-Related: [Phase 22](../../planned-phases/INDEX.md#phase-22).
+## Verification
+
+Test accessible distinct states and recovery for concurrent edits, blocked prerequisites, stale policy and retry/rebase; preserve drafts and alternative values without crossing audience boundaries or falsely reporting delivery.
+
+Related: [Phase 22](INDEX.md#phase-22).

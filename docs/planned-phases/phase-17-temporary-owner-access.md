@@ -16,6 +16,7 @@ Build on [ownership](INDEX.md#phase-12), [permissions](INDEX.md#phase-13), [priv
 
 ## UI
 
+- Apply the accepted entry-point and UI verification details in [phase 17a](INDEX.md#phase-17a) as part of this feature's release.
 - Provide an explicit Enter temporarily action only for authorized server owners and server-wide moderators in eligible private rooms.
 - Show distinct temporary-presence, permanent-membership, and nonmember-name-only states. Never imply that temporary entry is membership or ownership-transfer eligibility.
 - Reuse the status vocabulary and visual treatment from [phase 12c ownership UI](INDEX.md#phase-12c) and [phase 13b permission editors](INDEX.md#phase-13b), but show temporary access as a separate state from owner seats, moderator designation, and permanent room membership. Keep the person's actual authority scope visible (server owner or server moderator); never relabel temporary presence as room ownership or room moderation. These states may coexist and must remain individually understandable without color alone.

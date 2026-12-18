@@ -153,6 +153,7 @@ From [phase 15](INDEX.md#phase-15):
 
 ## Trust and security UI
 
+- Deliver the corresponding host-owned states in [phase 21a](INDEX.md#phase-21a) with the relevant protocol and chat behavior.
 - Explain the selected compromise/retention profile, missing or untrusted devices, offline key delivery, and incomplete history in host-owned security or message states.
 - Do not present an omitted recipient or recipient-completeness warning without an explicitly approved proof mechanism.
 - Distinguish protocol verification failure from ordinary missing transport history and provide retry/recovery states.

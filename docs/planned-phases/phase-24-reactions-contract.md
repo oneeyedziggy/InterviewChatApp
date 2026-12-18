@@ -2,7 +2,7 @@
 
 > **Sequencing (decided):** all reaction work (phases 24–32) happens after [phase 23 (chat sync on Automerge)](INDEX.md#phase-23), so it is built once. Where these phases cite msg-v2, module events, or the legacy event transport as the delivery mechanism, re-plan them onto the Automerge document engine ([phase 22](INDEX.md#phase-22)) and the envelope from [phase 21](INDEX.md#phase-21) before implementation. Blocking is account-wide ([phase 15](INDEX.md#phase-15)). There is no legacy-data compatibility requirement, so deterministic legacy-ID clauses apply only to whatever chat message ID scheme phase 23 defines.
 
-**Prerequisite:** None. Follow the [shared gate](INDEX.md#phase-24--standard-phase-completion-gate). Deliver domain logic and tests; do not expose an incomplete UI.
+**Prerequisite:** [phase 23](INDEX.md#phase-23). Follow the [shared gate](INDEX.md#phase-24--standard-phase-completion-gate). Deliver domain logic and tests; do not expose an incomplete UI.
 
 ## Implement
 

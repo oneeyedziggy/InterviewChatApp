@@ -17,9 +17,9 @@ Source of truth: [phase 11 menu and list system](../../../docs/planned-phases/IN
 
 - **Server rail:** Servers + collapse/expand control; server tabs with per-server actions (Server settings, including permissions/roles and member/invite management; Leave server; Delete server ? owner only); Add a server.
 - **Rooms panel:** Rooms + one Add room entry; rooms/categories/DMs; per-room actions (Room settings, including permissions/roles, members/invites, and open/invite-only visibility; Hide room; Delete room ? eligible rooms only); Hidden rooms with Restore.
-- **Conversation header:** room/server context; one workspace Invite people entry (create invite is an explicit action; also view/manage/copy). Room invitations remain in that room's membership/settings surface.
-- **Right panel top:** System | Light | Dark (always visible, never duplicated in Settings); people, presence, user actions, join requests/votes.
-- **Right panel bottom (anchored, outside scrolling):** Settings ? Appearance (family, density, accessibility, effects, import/export), About/diagnostics, Sign out.
+- **Conversation header:** room/server context on desktop; the mobile navigation header supplies the room title.
+- **Right panel top:** System | Light | Dark (always visible, never duplicated in Settings); workspace invite create/manage actions beside Users, above people, presence, user actions, and join requests/votes. Room invitations remain in that room's membership/settings surface.
+- **Right panel bottom (anchored, outside scrolling):** Settings ? Appearance (family, density, accessibility, effects, import/export), About/diagnostics, Sign out. The immediate [settings-shell phase](../../../docs/planned-phases/INDEX.md#phase-12d) temporarily retains the existing separate Logout action beside the gear; do not duplicate it inside Settings.
 
 ## Rules
 

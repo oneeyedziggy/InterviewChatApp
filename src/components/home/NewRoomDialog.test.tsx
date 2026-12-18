@@ -89,6 +89,24 @@ describe('room creation dialog', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Create room' })).toBeEnabled();
   });
+  it('limits entered room names by Unicode code point', () => {
+    const setRoomName = vi.fn();
+    render(
+      <NewRoomDialog
+        categoryId="projects"
+        roomName=""
+        setRoomName={setRoomName}
+        roomList={[]}
+        onClose={vi.fn()}
+        onCreate={vi.fn()}
+        roomOrganization={organization}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText('Room name'), {
+      target: { value: '😀'.repeat(101) },
+    });
+    expect(setRoomName).toHaveBeenCalledWith('😀'.repeat(100));
+  });
   it('creates a named room in the originating category with the pinned Text release', async () => {
     const user = userEvent.setup();
     const create = vi.fn();

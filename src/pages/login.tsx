@@ -79,6 +79,10 @@ const LoginPage = () => {
   const isExistingLocalUser = !!username && localUsers.includes(username);
   const requiresPasswordConfirmation = !!username && !isExistingLocalUser;
   const hasInvite = inviteCode.trim() !== '';
+  const inviteServerLabel =
+    hasInvite && typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.hash.slice(1)).get('serverLabel')?.trim() || ''
+      : '';
   const shouldRequireInvite =
     !!activeServerId && serverRequiresInvite && !hasInvite;
 
@@ -97,9 +101,10 @@ const LoginPage = () => {
     (serverId: string) =>
       serverMemberships.find((membership) => membership.serverId === serverId)
         ?.label ||
+      (serverId === activeServerId ? inviteServerLabel : '') ||
       serverAlias ||
       serverId,
-    [serverAlias, serverMemberships],
+    [activeServerId, inviteServerLabel, serverAlias, serverMemberships],
   );
 
   // Load local users (users with private keys) and check for auto-login on mount

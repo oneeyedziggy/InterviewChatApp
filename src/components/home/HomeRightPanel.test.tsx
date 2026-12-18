@@ -17,6 +17,7 @@ let presenceState: any = null;
 
 vi.mock('../../contexts/home/useHomePageSelectors', () => ({
   useHomePresence: presenceMock.useHomePresence,
+  useHomeRooms: () => ({ socket: undefined }),
 }));
 
 describe('HomeRightPanel', () => {
@@ -97,10 +98,15 @@ describe('HomeRightPanel', () => {
     expect(presenceState.handleLogout).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps invite actions out of the People panel', () => {
+  it('places invite actions above the People list', () => {
     const { container } = render(<HomeRightPanel />);
     const inviteActions = container.querySelector('.app-invite-actions');
-    expect(inviteActions).toBeNull();
+    expect(inviteActions).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Create invite' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Manage invites' })).toBeVisible();
+    expect(inviteActions?.parentElement).toHaveClass('app-people-heading');
+    expect(inviteActions?.parentElement).toHaveTextContent('User order');
+    expect(screen.getByRole('group', { name: 'User order' }).parentElement).toHaveClass('app-people-controls');
   });
 
   it.each(['/diagrams/', '/chatApp/diagrams/'])(

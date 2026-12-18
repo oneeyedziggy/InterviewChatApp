@@ -1,8 +1,8 @@
-# Error handling unification and user privacy
+# Phase 12f: Error handling unification and user privacy
 
 Unify error handling and user-facing feedback while protecting user privacy. Define what diagnostics can be collected, displayed, or shared without exposing sensitive data.
 
-Status: Unplanned; scope and design are open.
+Status: Planned foundation; detailed error categories and diagnostic fields remain open. Start early and carry the rules into subsequent phases.
 
 ## Accepted requirements
 

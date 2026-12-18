@@ -7,6 +7,10 @@
   color: var(--app-fg);
 }
 
+#plugin-root {
+  background: var(--app-bg);
+}
+
 .app-message-thread-card {
   background: color-mix(in srgb, var(--app-surface) 92%, var(--app-panel));
   --theme-shadow-color: rgba(255, 255, 255, 0.35);

@@ -137,7 +137,7 @@ Note: `out` reflects the most recent build mode. Rebuild with the mode you plan 
 
 ### Browser Smoke Test
 
-Requires Node 20.9+ and Go on `PATH` (or an absolute executable in `GO_CMD`).
+Requires Node 26.15+ and Go on `PATH` (or an absolute executable in `GO_CMD`).
 On Windows PowerShell, use `npm.cmd` and `npx.cmd` if execution policy blocks the script shims.
 
 ```sh

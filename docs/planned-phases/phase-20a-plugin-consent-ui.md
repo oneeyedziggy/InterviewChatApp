@@ -1,6 +1,6 @@
-# Phase 20a: Plugin consent UI pre-plan
+# Phase 20a: Plugin consent UI
 
-Status: Pre-plan; implementation details are open.
+Status: Planned with [phase 20](INDEX.md#phase-20); implementation details are open. Consent and plaintext-release gates apply before enabling the affected plugin release.
 
 Plan trusted-shell plugin enablement, consent, revoke, scope, plaintext-release, unsupported-browser, and security-status surfaces. Plugins must not own these indicators or controls.
 
@@ -19,4 +19,8 @@ Plan trusted-shell plugin enablement, consent, revoke, scope, plaintext-release,
 - Revoke must stop future automatic enablement. Define whether it also disables a currently running release, how failed updates roll back, and how the grant behaves on unsupported/unvalidated browsers before implementation.
 - This opt-in exception supersedes individual consent for every code release only after the phase 20 contract and release gates are updated. It does not relax the open plaintext-release policy.
 
-Related: [Phase 20](../../planned-phases/INDEX.md#phase-20).
+## Verification
+
+Test trusted-shell allow, scoped consent, verified upgrade, new-capability reauthorization, revoked auto-update consent and unsupported-browser/failure states. Verify a plugin cannot suppress or forge the controls and that unverified releases fail closed.
+
+Related: [Phase 20](INDEX.md#phase-20).

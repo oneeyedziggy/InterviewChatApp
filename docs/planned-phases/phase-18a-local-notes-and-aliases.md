@@ -1,6 +1,6 @@
-# Local notes and names for rooms, categories, and servers
+# Phase 18a: Local notes and aliases for rooms, categories, and servers
 
-Status: Pre-plan; local storage scope and presentation are open.
+Status: Planned alongside [deletion and recovery](INDEX.md#phase-18) and [workspace verification](INDEX.md#phase-19); local storage scope and presentation are open. Phase 18 does not depend on completing this feature.
 
 ## Goal
 
@@ -23,9 +23,13 @@ Let a user keep private notes about individual rooms, categories, and servers, a
 - Define cleanup and recovery when a room/category/server is deleted, the user leaves, browser storage is cleared, or an account is restored.
 - Choose accessible context-action placement and editor behavior consistent with phase 11.
 
+## Verification
+
+Test account/device separation, stable-ID association across rename and reorder, duplicate aliases, canonical-name access, storage errors, and the decided leave/delete/restore behavior. Verify notes and aliases are absent from server-readable data, logs and plugin projections.
+
 ## Related phases
 
-- [Phase 01e: Advanced category management](../../planned-phases/INDEX.md#phase-01e) owns canonical shared category rename and organization; personal aliases must not mutate it.
-- [Phase 11: Menu and list systematization](../../planned-phases/INDEX.md#phase-11) owns context-action placement and list behavior.
-- [Phase 15c: Consented encrypted block notes](../../planned-phases/INDEX.md#phase-15c) is a separate consented administrative-note feature, not the storage contract for these personal notes.
-- [Phase 21: Message envelope and blocking crypto](../../planned-phases/INDEX.md#phase-21) owns approved encryption/key behavior if synchronization is chosen.
+- [Phase 01e: Advanced category management](INDEX.md#phase-01e) owns canonical shared category rename and organization; personal aliases must not mutate it.
+- [Phase 11: Menu and list systematization](INDEX.md#phase-11) owns context-action placement and list behavior.
+- [Phase 15c: Consented encrypted block notes](INDEX.md#phase-15c) is a separate consented administrative-note feature, not the storage contract for these personal notes.
+- [Phase 21: Message envelope and blocking crypto](INDEX.md#phase-21) owns approved encryption/key behavior if synchronization is chosen.

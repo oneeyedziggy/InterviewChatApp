@@ -1,14 +1,16 @@
-import { scryptAsync } from '@noble/hashes/scrypt';
+import { scryptAsync } from '@noble/hashes/scrypt.js';
 
 export const SCRYPT_N = 1 << 15;
 export const SCRYPT_R = 8;
 export const SCRYPT_P = 1;
 export const SCRYPT_DK_LEN = 32;
 
-const toPlainUint8Array = (input: Uint8Array): Uint8Array => {
-  return new Uint8Array(
-    input.buffer.slice(input.byteOffset, input.byteOffset + input.byteLength),
-  );
+const toPlainUint8Array = (
+  input: Uint8Array,
+): Uint8Array<ArrayBuffer> => {
+  const copy = new Uint8Array(input.byteLength);
+  copy.set(input);
+  return copy;
 };
 
 export const deriveAes256KeyFromPassword = async (

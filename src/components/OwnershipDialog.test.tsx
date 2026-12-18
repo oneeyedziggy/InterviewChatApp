@@ -80,7 +80,7 @@ describe('OwnershipDialog', () => {
       screen.getByRole('button', { name: 'Close dialog' }),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole('button', { name: 'Close', exact: true }),
+      screen.queryByRole('button', { name: 'Close' }),
     ).not.toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('Target member'), {
@@ -177,6 +177,7 @@ describe('OwnershipDialog', () => {
       'owner-a': 'Alice',
       'owner-b': 'Bob',
     });
+
     mocks.useOwnershipSnapshot.mockReturnValue({
       serverOwners: ['owner-a', 'owner-b'],
       roomOwners: {},
@@ -191,5 +192,39 @@ describe('OwnershipDialog', () => {
     );
 
     expect(screen.getByRole('button', { name: 'Relinquish' })).toBeEnabled();
+  });
+
+  it.each([
+    ['add', 'Add co-owner'],
+    ['transfer', 'Transfer server ownership'],
+  ] as const)('uses the selected %s action as the sole primary action', (action, label) => {
+    mocks.useOwnershipSnapshot.mockReturnValue({ serverOwners: ['owner-a'], roomOwners: {} });
+    render(
+      <OwnershipDialog open scope="server" action={action} initialTargetUserId="owner-b"
+        socket={{ emit: vi.fn() } as never} onClose={vi.fn()} />,
+    );
+    const button = screen.getByRole('button', { name: label });
+    expect(button).toHaveClass('app-primary-button');
+    fireEvent.click(button);
+    expect(mocks.mutateServerOwner).toHaveBeenCalledWith(expect.anything(), action, 'owner-b');
+    expect(screen.queryByRole('button', {
+      name: action === 'add' ? 'Transfer server ownership' : 'Add co-owner',
+    })).not.toBeInTheDocument();
+  });
+
+  it('allows transfer to an existing co-owner without offering an invalid add', () => {
+    mocks.getUserDirectorySnapshot.mockReturnValue({ 'owner-a': 'Alice', 'owner-b': 'Bob' });
+    mocks.useOwnershipSnapshot.mockReturnValue({
+      serverOwners: ['owner-a', 'owner-b'], roomOwners: {},
+    });
+    render(
+      <OwnershipDialog open scope="server" initialTargetUserId="owner-b"
+        socket={{ emit: vi.fn() } as never} onClose={vi.fn()} />,
+    );
+    expect(screen.getByRole('button', { name: 'Add co-owner' })).toBeDisabled();
+    const transfer = screen.getByRole('button', { name: 'Transfer server ownership' });
+    expect(transfer).toBeEnabled();
+    fireEvent.click(transfer);
+    expect(mocks.mutateServerOwner).toHaveBeenCalledWith(expect.anything(), 'transfer', 'owner-b');
   });
 });

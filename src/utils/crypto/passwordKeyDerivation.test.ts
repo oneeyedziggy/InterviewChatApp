@@ -26,5 +26,10 @@ describe('passwordKeyDerivation', () => {
     );
 
     expect(new TextDecoder().decode(decrypted)).toBe('secret');
+    expect(
+      Array.from(new Uint8Array(encrypted), (byte) =>
+        byte.toString(16).padStart(2, '0'),
+      ).join(''),
+    ).toBe('b2c0645c09ec2344bf128267b13604aa474ccd3e4712');
   });
 });

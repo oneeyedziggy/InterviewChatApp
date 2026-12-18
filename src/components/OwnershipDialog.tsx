@@ -21,6 +21,7 @@ type OwnershipDialogProps = {
   roomId?: string;
   roomLabel?: string;
   initialTargetUserId?: string;
+  action?: 'add' | 'transfer';
   socket: Socket | undefined;
   onClose: () => void;
 };
@@ -31,6 +32,7 @@ export const OwnershipDialog = ({
   roomId,
   roomLabel,
   initialTargetUserId,
+  action,
   socket,
   onClose,
 }: OwnershipDialogProps) => {
@@ -42,7 +44,9 @@ export const OwnershipDialog = ({
   const targetId = useId();
   const warningId = useId();
   const currentUserId = getCurrentUserId();
-  const serverOwner = snapshot.serverOwners.includes(currentUserId);
+  const serverOwner =
+    currentUserId !== undefined &&
+    snapshot.serverOwners.includes(currentUserId);
   const roomStatus = roomId ? snapshot.roomOwners[roomId] : undefined;
   const ownerIds =
     scope === 'server'
@@ -53,10 +57,13 @@ export const OwnershipDialog = ({
     label: getUserDisplayLabel(ownerId),
   }));
   const currentUserIsOwner =
-    scope === 'server' ? serverOwner : ownerIds.includes(currentUserId);
+    currentUserId !== undefined &&
+    (scope === 'server' ? serverOwner : ownerIds.includes(currentUserId));
   const userDirectory = getUserDirectorySnapshot();
   const candidates = Object.entries(userDirectory)
-    .filter(([userId]) => userId !== currentUserId && !ownerIds.includes(userId))
+    .filter(([userId]) =>
+      userId !== currentUserId && (action !== 'add' || !ownerIds.includes(userId)),
+    )
     .sort(([, left], [, right]) => left.localeCompare(right));
   const targetUsername = targetUserId
     ? getUsernameByUserId(targetUserId)
@@ -250,19 +257,20 @@ export const OwnershipDialog = ({
           )}
 
           <div className="flex flex-wrap justify-end gap-2">
-            <button
+            {action !== 'transfer' && <button
               type="button"
-              className="app-secondary-button"
+              className={action === 'add' ? 'app-primary-button' : 'app-secondary-button'}
               disabled={
                 pending ||
                 !targetUserId ||
+                ownerIds.includes(targetUserId) ||
                 (hasBlockReport && !coverageAcknowledged)
               }
               onClick={() => void submit('add')}
             >
               {pending ? 'Saving...' : 'Add co-owner'}
-            </button>
-            <button
+            </button>}
+            {action !== 'add' && <button
               type="button"
               className="app-primary-button"
               disabled={
@@ -273,8 +281,8 @@ export const OwnershipDialog = ({
               onClick={() => void submit('transfer')}
             >
               {pending ? 'Saving...' : `Transfer ${scope} ownership`}
-            </button>
-            {canRelinquish && (
+            </button>}
+            {!action && canRelinquish && (
               <button
                 type="button"
                 className="app-secondary-button"

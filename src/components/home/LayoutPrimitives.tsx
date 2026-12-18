@@ -21,6 +21,7 @@ import {
   useState,
 } from 'react';
 import { cn } from '@/utils/cn';
+import { ArrowLeft, ArrowRight } from 'lucide-react';
 
 const HORIZONTAL_SPLIT_KEY_LEFT = 'home.layout.leftWidthPct';
 const HORIZONTAL_SPLIT_KEY_RIGHT = 'home.layout.rightWidthPct';
@@ -105,7 +106,7 @@ export const MobilePanelHeader = ({
           aria-label="Previous panel"
           onClick={() => goToSlide(previousSlide)}
         >
-          <span aria-hidden="true">←</span>
+          <ArrowLeft size={18} aria-hidden="true" />
         </button>
       ) : (
         <span aria-hidden="true" className="app-mobile-panel-nav-spacer" />
@@ -118,7 +119,7 @@ export const MobilePanelHeader = ({
           aria-label="Next panel"
           onClick={() => goToSlide(nextSlide)}
         >
-          <span aria-hidden="true">→</span>
+          <ArrowRight size={18} aria-hidden="true" />
         </button>
       ) : (
         <span aria-hidden="true" className="app-mobile-panel-nav-spacer" />

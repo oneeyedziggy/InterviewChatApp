@@ -74,7 +74,9 @@ export const writeMlsMetadata = (
 };
 
 /** Encodes entries in the layout expected by `MlsIdentity.restore`. */
-export const packMlsState = (entries: MlsStateEntry[]): Uint8Array => {
+export const packMlsState = (
+  entries: MlsStateEntry[],
+): Uint8Array<ArrayBuffer> => {
   const size = entries.reduce(
     (sum, { key, value }) => sum + 8 + key.length + value.length,
     0,
@@ -206,14 +208,14 @@ export const openMlsStateStore = async ({
     }
     const aesKey = await crypto.subtle.importKey(
       'raw',
-      raw.slice(0, 32),
+      copyUint8Array(raw.slice(0, 32)),
       'AES-GCM',
       false,
       ['encrypt', 'decrypt'],
     );
     const macKey = await crypto.subtle.importKey(
       'raw',
-      raw.slice(32),
+      copyUint8Array(raw.slice(32)),
       { name: 'HMAC', hash: 'SHA-256' },
       false,
       ['sign'],
@@ -227,6 +229,12 @@ export const openMlsStateStore = async ({
   }
 };
 
+const copyUint8Array = (input: Uint8Array): Uint8Array<ArrayBuffer> => {
+  const copy = new Uint8Array(input.byteLength);
+  copy.set(input);
+  return copy;
+};
+
 const createStore = (
   db: IDBDatabase,
   generation: number,
@@ -237,7 +245,7 @@ const createStore = (
   let usable = true;
   const encoder = new TextEncoder();
   const recordId = async (key: Uint8Array) =>
-    toHex(await crypto.subtle.sign('HMAC', macKey, key));
+    toHex(await crypto.subtle.sign('HMAC', macKey, copyUint8Array(key)));
   const applicationId = async (key: Uint8Array) => {
     const prefix = encoder.encode(APPLICATION_KEY_PREFIX);
     const scoped = new Uint8Array(prefix.length + key.length);
@@ -269,7 +277,11 @@ const createStore = (
   ) => {
     const plaintext = new Uint8Array(
       await crypto.subtle.decrypt(
-        { name: 'AES-GCM', iv: sealed.iv, additionalData: aadFor(id) },
+        {
+          name: 'AES-GCM',
+          iv: copyUint8Array(sealed.iv),
+          additionalData: aadFor(id),
+        },
         aesKey,
         sealed.ciphertext,
       ),

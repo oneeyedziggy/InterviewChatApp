@@ -12,11 +12,13 @@ import {
   loadStoredKeyMetadataForUser,
   storeKeys,
   signDetachedText,
+  verifyPublicLoginChallenge,
 } from '../utils/gpg';
 import {
   createAccountUserId,
   requireUserIdByUsername,
 } from '../utils/identityMap';
+import { upsertServerMembership } from '../utils/serverRegistry';
 
 vi.mock('../utils/gpg', () => ({
   generateKeyPair: vi.fn(),
@@ -252,6 +254,7 @@ describe('login account identity', () => {
       ...keys,
       privateKeyEncrypted: 'encrypted-private-key',
     });
+
     vi.mocked(loadKeysForUserAsync).mockResolvedValue(keys);
     vi.mocked(buildOpaqueUsernameEnvelope).mockResolvedValue({
       usernameHash: 'hash',
@@ -291,6 +294,62 @@ describe('login account identity', () => {
       nonce: expect.any(String),
     });
     vi.unstubAllGlobals();
+  });
+
+  it('keeps the invite fragment server label on first registration', async () => {
+    window.history.replaceState({}, '', '/login?server=srv&invite=code#serverLabel=Private%20Server');
+    vi.mocked(buildOpaqueUsernameEnvelope).mockResolvedValue({
+      usernameHash: 'hash',
+      usernameCiphertext: 'ciphertext',
+    });
+
+    vi.mocked(upsertServerMembership).mockReturnValue([]);
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => ({
+      ok: true,
+      json: async () => String(url).includes('/api/login')
+        ? { sessionId: 'session', userId: 'new-account-id' }
+        : { serverId: 'srv', alias: 'opaque-alias' },
+    })));
+    await submitCredentials();
+    await waitFor(() => expect(upsertServerMembership).toHaveBeenCalledWith(
+      expect.objectContaining({ serverId: 'srv', label: 'Private Server' }),
+    ));
+  });
+
+  it('keeps the invite label after an existing-account challenge', async () => {
+    window.history.replaceState({}, '', '/login?server=srv&invite=code#serverLabel=Private%20Server');
+    const keys = {
+      username: 'firstUser',
+      userId: 'existing-account-id',
+      privateKey: 'private-key',
+      publicKey: 'public-key',
+      serverPublicKey: 'server-key',
+    };
+    vi.mocked(loadStoredKeyMetadataForUser).mockReturnValue({
+      ...keys,
+      privateKeyEncrypted: 'encrypted-private-key',
+    });
+    vi.mocked(loadKeysForUserAsync).mockResolvedValue(keys);
+    vi.mocked(buildOpaqueUsernameEnvelope).mockResolvedValue({
+      usernameHash: 'hash',
+      usernameCiphertext: 'ciphertext',
+    });
+    vi.mocked(verifyPublicLoginChallenge).mockResolvedValue({
+      sessionId: 'session',
+      userId: 'existing-account-id',
+      serverPublicKey: 'server-key',
+    });
+    vi.mocked(upsertServerMembership).mockReturnValue([]);
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => ({
+      ok: true,
+      json: async () => String(url).includes('/api/login')
+        ? { challenge: 'challenge' }
+        : { alias: 'opaque-alias' },
+    })));
+    await submitCredentials();
+    await waitFor(() => expect(upsertServerMembership).toHaveBeenCalledWith(
+      expect.objectContaining({ serverId: 'srv', label: 'Private Server' }),
+    ));
   });
 
   it('preserves a new account key before a registration response can be lost', async () => {

@@ -29,7 +29,6 @@ import { getMlsRoomParticipantIds } from '../../utils/mls/roomParticipants';
 import { IdentityTrustBanner } from './IdentityTrustBanner';
 import { useMlsDeviceOwner } from '../../hooks/home/useMlsDeviceOwner';
 import { fetchServerMlsEnabled } from '../../utils/mls/featureGate';
-import { InviteDialog } from '../InviteDialog';
 
 export const HomeCenterPanel = () => {
   const composerTextAreaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -278,7 +277,6 @@ export const HomeCenterPanel = () => {
             {mobileRoomTitle}
           </span>
         </div>
-        <InviteDialog />
       </div>
       <MobilePanelHeader
         title={mobileRoomTitle}

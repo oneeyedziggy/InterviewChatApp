@@ -17,7 +17,7 @@ import { JoinServerAsDialog } from './JoinServerAsDialog';
 import { ContextMenuItem, ContextMenuSurface } from './styled/ContextMenu';
 import { createServerForCurrentUser } from '../utils/serverCreation';
 import { parseInviteUrl, type ParsedInviteLink } from '../utils/inviteLinks';
-import { nameLengthError } from '../utils/nameValidation';
+import { limitNameLength, nameLengthError } from '../utils/nameValidation';
 import { showInPageConfirm } from '../utils/inPageDialog';
 import { handleContextMenuKeyDown } from '../utils/contextMenuKeyboard';
 import {
@@ -43,6 +43,9 @@ const abbreviationFor = (membership: ServerMembership) =>
 export const ServerTabsPanel = () => {
   const menuTriggerRef = useRef<HTMLButtonElement | null>(null);
   const menuSurfaceRef = useRef<HTMLDivElement | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const scrollTimer = useRef<number | undefined>(undefined);
+  const [scrollState, setScrollState] = useState({ overflow: false, before: false, after: false });
   const [memberships, setMemberships] = useState<ServerMembership[]>([]);
   const [collapsed, setCollapsed] = useState(false);
   const [activeServerId, setActiveServerId] = useState('');
@@ -59,8 +62,88 @@ export const ServerTabsPanel = () => {
     anchor: DOMRect;
   } | null>(null);
   const [ownershipServer, setOwnershipServer] = useState<ServerMembership | null>(null);
-  const inviteInput = /^(?:\/|https?:\/\/|www\.)/i.test(newServerLabel.trim());
+  const isInviteInput = (value: string) => /^(?:\/|https?:\/\/|www\.)/i.test(value.trim());
+  const inviteInput = isInviteInput(newServerLabel);
   const labelError = inviteInput ? '' : nameLengthError(newServerLabel, 'Server name');
+
+  useEffect(() => {
+    const list = listRef.current;
+    if (!list) return;
+    const update = () => {
+      const horizontal = window.innerWidth < 768;
+      const style = getComputedStyle(list);
+      const padding = horizontal
+        ? parseFloat(style.paddingLeft) + parseFloat(style.paddingRight)
+        : parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+      const size = horizontal ? list.scrollWidth : list.scrollHeight;
+      const client = horizontal ? list.clientWidth : list.clientHeight;
+      const offset = horizontal ? list.scrollLeft : list.scrollTop;
+      const overflow = size - padding > client + 1;
+      setScrollState({
+        overflow,
+        before: overflow && offset > 1,
+        after: overflow && offset < size - client - 1,
+      });
+    };
+    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(update);
+    observer?.observe(list);
+    for (const child of Array.from(list.children)) observer?.observe(child);
+    list.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', update);
+    update();
+    return () => {
+      observer?.disconnect();
+      list.removeEventListener('scroll', update);
+      window.removeEventListener('resize', update);
+    };
+  }, [memberships, collapsed]);
+
+  useEffect(() => () => {
+    if (scrollTimer.current !== undefined) window.clearInterval(scrollTimer.current);
+  }, []);
+
+  useEffect(() => {
+    if (!scrollState.overflow && scrollTimer.current !== undefined) {
+      window.clearInterval(scrollTimer.current);
+      scrollTimer.current = undefined;
+    }
+  }, [scrollState.overflow]);
+
+  const scrollServers = (direction: number) => {
+    const horizontal = window.innerWidth < 768;
+    listRef.current?.scrollBy({
+      left: horizontal ? direction * 80 : 0,
+      top: horizontal ? 0 : direction * 80,
+      behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+    });
+  };
+  const stopScrolling = () => {
+    if (scrollTimer.current !== undefined) window.clearInterval(scrollTimer.current);
+    scrollTimer.current = undefined;
+  };
+  const scrollArrow = (direction: -1 | 1) => (
+    <button
+      type="button"
+      className={`app-server-scroll app-server-scroll--${direction < 0 ? 'before' : 'after'}`}
+      aria-label={direction < 0 ? 'Scroll servers backward' : 'Scroll servers forward'}
+      disabled={direction < 0 ? !scrollState.before : !scrollState.after}
+      onPointerDown={(event) => {
+        if (event.button !== 0) return;
+        stopScrolling();
+        event.currentTarget.setPointerCapture(event.pointerId);
+        scrollServers(direction);
+        scrollTimer.current = window.setInterval(() => scrollServers(direction), 160);
+      }}
+      onPointerUp={stopScrolling}
+      onPointerCancel={stopScrolling}
+      onLostPointerCapture={stopScrolling}
+      onClick={(event) => {
+        if (event.detail === 0) scrollServers(direction);
+      }}
+    >
+      <span aria-hidden="true">{direction < 0 ? '‹' : '›'}</span>
+    </button>
+  );
 
   useEffect(() => {
     const refresh = () => {
@@ -260,7 +343,9 @@ export const ServerTabsPanel = () => {
       >
         {collapsed ? '»' : '«'}
       </button>
-      <div className="app-server-tabs-list">
+      <div className={`app-server-tabs-viewport${scrollState.overflow ? ' app-server-tabs-viewport--overflow' : ''}`}>
+        {scrollState.overflow && scrollArrow(-1)}
+      <div ref={listRef} className="app-server-tabs-list">
         {memberships.map((membership) => (
           <div
             className={`app-server-tab-row${(membership.alias || membership.serverId) === activeServerId ? ' app-server-tab-row--active' : ''}${menu?.serverId === membership.serverId ? ' app-server-tab-row--menu-open' : ''}`}
@@ -357,6 +442,8 @@ export const ServerTabsPanel = () => {
           +
         </button>
       </div>
+        {scrollState.overflow && scrollArrow(1)}
+      </div>
       <AppModal
         open={isCreateOpen}
         title="Add/Join a server"
@@ -389,7 +476,8 @@ export const ServerTabsPanel = () => {
             aria-invalid={!!labelError}
             aria-describedby={labelError ? 'server-name-error' : undefined}
             onChange={(event) => {
-              setNewServerLabel(event.target.value);
+              const value = event.target.value;
+              setNewServerLabel(isInviteInput(value) ? value : limitNameLength(value));
               setCreateError('');
             }}
             onKeyDown={(event) => {

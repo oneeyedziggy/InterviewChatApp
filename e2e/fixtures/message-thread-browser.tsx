@@ -1,4 +1,5 @@
 import { createRoot } from 'react-dom/client';
+import { useState } from 'react';
 import { renderMessageThread } from '../../src/components/home/MessageThread';
 import type { Message } from '../../src/types/types';
 
@@ -38,15 +39,83 @@ messages.push(
 );
 
 function BrowserThread() {
+  const [currentRoom, setCurrentRoom] = useState('room');
+  const [messagesByRoom, setMessagesByRoom] = useState<Record<string, Message[]>>({
+    room: messages,
+    other: [
+      {
+        id: 'other-root',
+        timestamp: 1,
+        userId: 'other-author',
+        roomId: 'other',
+        content: 'other-room-root',
+      },
+      {
+        id: 'other-compact',
+        timestamp: 2,
+        userId: 'other-author',
+        roomId: 'other',
+        content: 'other-room-compact',
+      },
+    ],
+  });
+  const [nextMessageId, setNextMessageId] = useState(0);
   const record = (key: string, value: string) =>
     document.getElementById('events')!.setAttribute(`data-${key}`, value);
   return (
     <>
       <output id="events" data-older-calls="0" />
-      <div style={{ width: 650, height: 320 }}>
+      <button
+        onClick={() =>
+          setCurrentRoom((room) => (room === 'room' ? 'other' : 'room'))
+        }
+      >
+        Switch room
+      </button>
+      <button
+        onClick={() => {
+          setMessagesByRoom((previous) => {
+            const timestamp = 200 + nextMessageId;
+            const message = {
+              id: `appended-${nextMessageId}`,
+              timestamp,
+              userId: 'new-author',
+              roomId: currentRoom,
+              content: `appended-${nextMessageId}`,
+            };
+            return {
+              ...previous,
+              [currentRoom]: [...previous[currentRoom], message],
+            };
+          });
+          setNextMessageId((id) => id + 1);
+        }}
+      >
+        Append message
+      </button>
+      <button
+        onClick={() =>
+          setMessagesByRoom((previous) => ({
+            ...previous,
+            [currentRoom]: [
+              {
+                id: 'older-root',
+                timestamp: 0,
+                userId: 'older-author',
+                roomId: currentRoom,
+                content: `older-root ${'with variable-height content '.repeat(30)}`,
+              },
+              ...previous[currentRoom],
+            ],
+          }))
+        }
+      >
+        Prepend older
+      </button>
+      <div style={{ width: '100%', maxWidth: 650, height: 320 }}>
         {renderMessageThread(
-          { room: messages },
-          'room',
+          messagesByRoom,
+          currentRoom,
           'viewer',
           [],
           undefined,

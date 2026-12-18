@@ -98,6 +98,7 @@ describe('home socket bootstrap', () => {
       setCurrentRoom: noop,
       setRoomNotifications: noop,
       setUserLastSeen: noop,
+      setUserJoinOrder: noop,
       setRoomMembers: noop,
       setActiveJoinRequests: noop,
       getSocket: () => undefined,
@@ -593,6 +594,25 @@ describe('home socket bootstrap', () => {
     expect(socket.off).toHaveBeenCalledTimes(registeredCount);
     expect(socket.disconnect).toHaveBeenCalledOnce();
     expect((window as any).__socket).toBeUndefined();
+  });
+
+  it('applies join ordering from initial data and subsequent presence updates', async () => {
+    args.setUserJoinOrder = vi.fn();
+    const dispose = await initializeHomeSocket(args);
+    await listeners.get(SOCKET_EVENTS.INITIAL_DATA)!({
+      currentUserId: 'user-a',
+      rooms: [roomId],
+      messages: {},
+      userJoinOrder: ['user-b', 'user-a'],
+    });
+    expect(args.setUserJoinOrder).toHaveBeenLastCalledWith(['user-b', 'user-a']);
+    await listeners.get(SOCKET_EVENTS.SERVER_USER_LIST_UPDATE)!({
+      loggedInUsers: ['user-a', 'user-b'],
+      activeUsers: [],
+      userJoinOrder: ['user-b', 'user-a', 'user-c'],
+    });
+    expect(args.setUserJoinOrder).toHaveBeenLastCalledWith(['user-b', 'user-a', 'user-c']);
+    dispose();
   });
 
   it('requests encrypted room renames and refuses unconfirmed or DM deletion', async () => {

@@ -13,6 +13,7 @@ import { useCategoryPreferences } from '../../hooks/home/useCategoryPreferences'
 import { useRoomActivity } from '../../hooks/home/useRoomActivity';
 import { getRoomIdByName, getRoomNameByRoomId } from '../../utils/identityMap';
 import { sortCategorySections } from '../../utils/categorySorting';
+import { SortPill } from '../SortPill';
 import { CATEGORY_SORT_OPTIONS } from '../../utils/categoryPreferences';
 import {
   categoryDropBefore,
@@ -806,40 +807,16 @@ export function HomeLeftPanel() {
               </button>
             )}
           </div>
-          <fieldset
-            className="app-category-sort"
-            aria-label="Order"
+          <SortPill
+            label="Order"
+            name="category-order"
+            options={CATEGORY_SORT_OPTIONS}
+            value={preferences.categorySort}
             disabled={!hydrated}
-          >
-            <legend>Order</legend>
-            <div className="app-sort-pill">
-              <span
-                className="app-sort-pill-indicator"
-                aria-hidden="true"
-                style={{
-                  transform: `translateX(${CATEGORY_SORT_OPTIONS.findIndex((option) => option.value === preferences.categorySort) * 100}%)`,
-                }}
-              />
-              {CATEGORY_SORT_OPTIONS.map((option) => (
-                <label key={option.value} title={option.label}>
-                  <input
-                    type="radio"
-                    name="category-order"
-                    value={option.value}
-                    aria-label={option.label}
-                    checked={preferences.categorySort === option.value}
-                    onChange={() =>
-                      update((prev) => ({
-                        ...prev,
-                        categorySort: option.value,
-                      }))
-                    }
-                  />
-                  <span>{option.shortLabel}</span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
+            onChange={(value) =>
+              update((prev) => ({ ...prev, categorySort: value }))
+            }
+          />
           {orderPending && <p role="status">Saving shared order...</p>}
           {(moveError || preferenceError || activityError) && (
             <p role="alert">{moveError || preferenceError || activityError}</p>

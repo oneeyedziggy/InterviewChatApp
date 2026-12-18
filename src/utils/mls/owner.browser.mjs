@@ -1,19 +1,10 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
-import typescript from 'typescript';
+import { compileBrowserTypeScript as compile } from './compileBrowserTypeScript.mjs';
 
 const directory = path.dirname(fileURLToPath(import.meta.url));
-const compile = async (file) =>
-  typescript.transpileModule(await readFile(file, 'utf8'), {
-    compilerOptions: {
-      module: typescript.ModuleKind.ES2022,
-      target: typescript.ScriptTarget.ES2022,
-    },
-  }).outputText;
-
 const scripts = {
   '/src/utils/mls/owner.js': await compile(path.join(directory, 'owner.ts')),
   '/src/utils/mls/manifestClient': await compile(path.join(directory, 'manifestClient.ts')),

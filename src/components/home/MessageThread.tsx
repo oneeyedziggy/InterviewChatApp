@@ -1,13 +1,15 @@
 import {
   type CSSProperties,
   type ReactNode,
+  type UIEvent,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from 'react';
-import { VariableSizeList } from 'react-window';
+import { List, useListRef, type RowComponentProps } from 'react-window';
 import { type Socket } from '../../utils/websocketClient';
 import { getRoomIdByName, getRoomNameByRoomId } from '../../utils/identityMap';
 import { SOCKET_EVENTS } from '../../constants';
@@ -34,15 +36,15 @@ import {
 
 const MeasuredRow = ({
   style,
-  index,
+  ariaAttributes,
   measureKey,
   onMeasure,
   children,
 }: {
   style: CSSProperties;
-  index: number;
+  ariaAttributes: RowComponentProps<object>['ariaAttributes'];
   measureKey: string;
-  onMeasure: (index: number, key: string, height: number) => void;
+  onMeasure: (key: string, height: number) => void;
   children: ReactNode;
 }) => {
   const contentRef = useRef<HTMLDivElement | null>(null);
@@ -53,25 +55,189 @@ const MeasuredRow = ({
     const node = contentRef.current;
     if (!node) return;
     const report = () =>
-      onMeasureRef.current(
-        index,
-        measureKey,
-        Math.ceil(node.getBoundingClientRect().height),
-      );
+      onMeasureRef.current(measureKey, Math.ceil(node.getBoundingClientRect().height));
     report();
     if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(report);
     observer.observe(node);
     return () => observer.disconnect();
-  }, [index, measureKey]);
+  }, [measureKey]);
 
   return (
-    <div style={style}>
+    <div {...ariaAttributes} style={style}>
       {/* flow-root keeps the row's bottom margin inside the measured box */}
       <div ref={contentRef} style={{ display: 'flow-root' }}>
         {children}
       </div>
     </div>
+  );
+};
+
+type MessageThreadRowProps = {
+  messages: Message[];
+  allMessages: Message[];
+  currentRoom: string;
+  username?: string;
+  onRequestAccess?: (
+    messageUserId: string,
+    room: string,
+    messageTimestamp: number,
+  ) => void;
+  onGrantAccess?: (
+    requestingUserId: string,
+    originalRoom: string,
+    messageTimestamp: number,
+  ) => void;
+  onSelectVersion?: (
+    room: string,
+    messageTimestamp: number,
+    versionIndex: number,
+  ) => void;
+  onReply?: (messageTimestamp: number) => void;
+  onEdit?: (
+    messageTimestamp: number,
+    content: string,
+    messageId?: string,
+  ) => void;
+  onDelete?: (messageTimestamp: number, messageId?: string) => void;
+  onVote?: (
+    room: string,
+    messageTimestamp: number,
+    voteType: 'up' | 'down',
+  ) => void;
+  onMessageUser?: (targetUser: string) => void;
+  onSendPublicKeyToUser?: (
+    targetUser: string,
+    password: string,
+  ) => Promise<boolean>;
+  onImportTransferredAccount?: (
+    fromUser: string,
+    encryptedPackage: string,
+  ) => Promise<{ success: boolean; message: string }>;
+  onBlockUser?: (targetUser: string) => void;
+  onUnblockUser?: (targetUser: string) => void;
+  blockedUsers?: string[];
+  replyingTo?: number;
+  editingMessageTimestamp?: number;
+  socket?: Socket;
+  getLocallyVerifiedMessageSecurityInfo?: (
+    message: Message,
+  ) => MessageSecurityInfo | undefined;
+  childrenByParent: Map<number, Message[]>;
+  getUnreadDirectRepliesCount: (messageTimestamp: number) => number;
+  markDirectRepliesRead: (messageTimestamp: number) => void;
+  expandedMessageIds: Set<string>;
+  onToggleExpanded: (message: Message, index: number) => void;
+  onMeasure: (key: string, height: number) => void;
+};
+
+const MessageThreadRow = ({
+  ariaAttributes,
+  index,
+  style,
+  messages,
+  allMessages,
+  currentRoom,
+  username,
+  onRequestAccess,
+  onGrantAccess,
+  onSelectVersion,
+  onReply,
+  onEdit,
+  onDelete,
+  onVote,
+  onMessageUser,
+  onSendPublicKeyToUser,
+  onImportTransferredAccount,
+  onBlockUser,
+  onUnblockUser,
+  blockedUsers,
+  replyingTo,
+  editingMessageTimestamp,
+  socket,
+  getLocallyVerifiedMessageSecurityInfo,
+  childrenByParent,
+  getUnreadDirectRepliesCount,
+  markDirectRepliesRead,
+  expandedMessageIds,
+  onToggleExpanded,
+  onMeasure,
+}: RowComponentProps<MessageThreadRowProps>) => {
+  const message = messages[index];
+  if (!message) return null;
+  const previousMessage = index > 0 ? messages[index - 1] : undefined;
+  const collapseIntoPrevious = isSameMessageRun(previousMessage, message);
+
+  return (
+    <MeasuredRow
+      style={style}
+      ariaAttributes={ariaAttributes}
+      measureKey={`${currentRoom.length}:${currentRoom}|${messageKey(message, index)}`}
+      onMeasure={onMeasure}
+    >
+      <MessageWithReplies
+        message={message}
+        securityInfo={getLocallyVerifiedMessageSecurityInfo?.(message)}
+        getLocallyVerifiedMessageSecurityInfo={
+          getLocallyVerifiedMessageSecurityInfo
+        }
+        allMessages={allMessages}
+        childrenByParent={childrenByParent}
+        room={currentRoom}
+        username={username}
+        onRequestAccess={onRequestAccess}
+        onGrantAccess={onGrantAccess}
+        onDenyAccess={(
+          requestingUserId: string,
+          originalRoom: string,
+          messageTimestamp: number,
+        ) => {
+          void (async () => {
+            const keys = await loadKeysAsync();
+            if (!socket || !username || !keys?.sessionId) return;
+            const voterUserId = requireUserIdByUsername(username);
+            const originalRoomId = requireRoomIdByName(originalRoom);
+            void emitSignedMutation(socket, {
+              event: SOCKET_EVENTS.CLIENT_DENY_ACCESS,
+              payload: {
+                requestingUserId,
+                originalRoomId,
+                messageTimestamp,
+                sessionId: keys.sessionId,
+              },
+              userId: voterUserId,
+              sessionId: keys.sessionId,
+              claims: {
+                requestingUserId,
+                originalRoomId,
+                messageTimestamp,
+              },
+            });
+          })();
+        }}
+        onSelectVersion={onSelectVersion}
+        onReply={onReply}
+        onEdit={onEdit}
+        onDelete={onDelete}
+        onVote={onVote}
+        onMessageUser={onMessageUser}
+        onSendPublicKeyToUser={onSendPublicKeyToUser}
+        onImportTransferredAccount={onImportTransferredAccount}
+        onBlockUser={onBlockUser}
+        onUnblockUser={onUnblockUser}
+        blockedUsers={blockedUsers}
+        getUnreadDirectRepliesCount={getUnreadDirectRepliesCount}
+        markDirectRepliesRead={markDirectRepliesRead}
+        replyingTo={replyingTo}
+        editingMessageTimestamp={editingMessageTimestamp}
+        indentLevel={0}
+        collapseIntoPrevious={collapseIntoPrevious}
+        expandedMessageIds={expandedMessageIds}
+        onToggleExpanded={(expandedMessage) =>
+          onToggleExpanded(expandedMessage, index)
+        }
+      />
+    </MeasuredRow>
   );
 };
 
@@ -151,27 +317,21 @@ const MessageThreadCard = ({
     message: Message,
   ) => MessageSecurityInfo | undefined;
 }) => {
-  const scrollRef = useRef<HTMLDivElement | null>(null);
   const threadAreaRef = useRef<HTMLDivElement | null>(null);
-  const listRef = useRef<any>(null);
+  const listRef = useListRef(null);
   const [threadHeight, setThreadHeight] = useState(0);
+  const [measuredHeightsSnapshot, setMeasuredHeightsSnapshot] = useState(() => ({
+    heights: new Map<string, number>(),
+  }));
   const [expandedMessageIds, setExpandedMessageIds] = useState<Set<string>>(
     new Set(),
   );
   const [expandedStorageKey, setExpandedStorageKey] = useState('');
   const shouldStickToBottomRef = useRef(true);
-  const measuredHeightsRef = useRef(new Map<string, number>());
-  const pendingResetIndexRef = useRef<number | null>(null);
-  const resetFrameRef = useRef<number | null>(null);
-
-  useEffect(
-    () => () => {
-      if (resetFrameRef.current !== null) {
-        window.cancelAnimationFrame(resetFrameRef.current);
-      }
-    },
-    [],
-  );
+  const measuredHeightsRef = useRef(measuredHeightsSnapshot.heights);
+  const measuredWidthRef = useRef(0);
+  const previousMessagesRef = useRef(messages);
+  const scrollOffsetRef = useRef(0);
   const didInitializeReadMarkersRef = useRef(false);
   const messageCount = messages.length;
   const storageKey = `home_message_expansions_${username || 'anonymous'}_${encodeURIComponent(currentRoom)}`;
@@ -296,26 +456,38 @@ const MessageThreadCard = ({
   const getUnreadDirectRepliesCount = (messageTimestamp: number) =>
     unreadDirectRepliesCountByMessage[messageTimestamp] ?? 0;
 
-  const scrollToBottom = () => {
-    const node = scrollRef.current;
+  const scrollToBottom = useCallback(() => {
+    const node = listRef.current?.element;
     if (!node) return;
     const distanceFromBottom =
       node.scrollHeight - node.scrollTop - node.clientHeight;
     if (distanceFromBottom <= 2) return;
     node.scrollTop = node.scrollHeight;
-  };
+  }, [listRef]);
 
   useEffect(() => {
     shouldStickToBottomRef.current = true;
     const raf = window.requestAnimationFrame(scrollToBottom);
     return () => window.cancelAnimationFrame(raf);
+  }, [currentRoom, scrollToBottom]);
+
+  useEffect(() => {
+    measuredHeightsRef.current.clear();
+    measuredWidthRef.current = 0;
+    setMeasuredHeightsSnapshot({ heights: measuredHeightsRef.current });
   }, [currentRoom]);
 
   useEffect(() => {
     if (!shouldStickToBottomRef.current) return;
     const raf = window.requestAnimationFrame(scrollToBottom);
     return () => window.cancelAnimationFrame(raf);
-  }, [messageCount, currentRoom]);
+  }, [messageCount, currentRoom, scrollToBottom]);
+
+  useEffect(() => {
+    if (!shouldStickToBottomRef.current) return;
+    const raf = window.requestAnimationFrame(scrollToBottom);
+    return () => window.cancelAnimationFrame(raf);
+  }, [measuredHeightsSnapshot, scrollToBottom]);
 
   useEffect(() => {
     const area = threadAreaRef.current;
@@ -327,36 +499,40 @@ const MessageThreadCard = ({
     return () => observer.disconnect();
   }, []);
 
-  const handleScroll = () => {
-    const node = scrollRef.current;
+  const handleScroll = (event: UIEvent<HTMLDivElement>) => {
+    const node = event.currentTarget;
     if (!node) return;
+    scrollOffsetRef.current = node.scrollTop;
     if (node.scrollTop <= 48) onLoadOlder?.();
     const threshold = 24;
     shouldStickToBottomRef.current =
       node.scrollHeight - node.scrollTop - node.clientHeight <= threshold;
   };
 
-  const estimateMessageSize = (message: Message): number => {
-    const contentLines = Math.max(
-      1,
-      Math.ceil((message.content?.length || 0) / 72),
-    );
-    const replies = childrenByParent.get(message.timestamp) || [];
-    const baseSize = 58 + contentLines * 18;
-    if (
-      !expandedMessageIds.has(expansionKey(message)) ||
-      replies.length === 0
-    ) {
-      return baseSize;
-    }
-    return (
-      baseSize +
-      4 +
-      replies.reduce((total, reply) => total + estimateMessageSize(reply), 0)
-    );
-  };
+  const estimateMessageSize = useCallback(
+    (message: Message): number => {
+      const contentLines = Math.max(
+        1,
+        Math.ceil((message.content?.length || 0) / 72),
+      );
+      const replies = childrenByParent.get(message.timestamp) || [];
+      const baseSize = 58 + contentLines * 18;
+      if (
+        !expandedMessageIds.has(expansionKey(message)) ||
+        replies.length === 0
+      ) {
+        return baseSize;
+      }
+      return (
+        baseSize +
+        4 +
+        replies.reduce((total, reply) => total + estimateMessageSize(reply), 0)
+      );
+    },
+    [childrenByParent, expandedMessageIds],
+  );
 
-  const toggleExpanded = (message: Message, topLevelIndex: number) => {
+  const toggleExpanded = (message: Message) => {
     setExpandedMessageIds((previous) => {
       const next = new Set(previous);
       const key = expansionKey(message);
@@ -367,138 +543,128 @@ const MessageThreadCard = ({
       }
       return next;
     });
-    window.requestAnimationFrame(() => {
-      listRef.current?.resetAfterIndex(topLevelIndex, false);
-    });
   };
 
-  const itemSize = (index: number) => {
-    const message = messages[index];
-    return (
-      measuredHeightsRef.current.get(messageKey(message, index)) ??
-      estimateMessageSize(message)
+  const messageSize = useCallback(
+    (message: Message, index: number) => {
+      const key = `${currentRoom.length}:${currentRoom}|${messageKey(message, index)}`;
+      return (
+        measuredHeightsSnapshot.heights.get(key) ??
+        estimateMessageSize(message)
+      );
+    },
+    [currentRoom, estimateMessageSize, measuredHeightsSnapshot],
+  );
+  const itemSize = useCallback(
+    (index: number) => {
+      const message = messages[index];
+      return message ? messageSize(message, index) : 76;
+    },
+    [messageSize, messages],
+  );
+
+  useLayoutEffect(() => {
+    const previousMessages = previousMessagesRef.current;
+    previousMessagesRef.current = messages;
+    if (previousMessages === messages || shouldStickToBottomRef.current) return;
+    const node = listRef.current?.element;
+    if (!node || previousMessages.length === 0 || messages.length === 0) return;
+
+    let anchorIndex = 0;
+    let offsetWithinAnchor = scrollOffsetRef.current;
+    while (anchorIndex < previousMessages.length - 1) {
+      const size = messageSize(previousMessages[anchorIndex], anchorIndex);
+      if (offsetWithinAnchor < size) break;
+      offsetWithinAnchor -= size;
+      anchorIndex += 1;
+    }
+
+    const anchorMessage = previousMessages[anchorIndex];
+    const anchorKey = messageKey(anchorMessage, anchorIndex);
+    const nextAnchorIndex = messages.findIndex(
+      (message, index) => messageKey(message, index) === anchorKey,
     );
-  };
+    if (nextAnchorIndex < 0) return;
 
-  const handleRowMeasured = (index: number, key: string, height: number) => {
+    let nextScrollOffset = offsetWithinAnchor;
+    for (let index = 0; index < nextAnchorIndex; index += 1) {
+      nextScrollOffset += messageSize(messages[index], index);
+    }
+    node.scrollTop = nextScrollOffset;
+    scrollOffsetRef.current = nextScrollOffset;
+  }, [itemSize, listRef, messageSize, messages]);
+
+  const handleRowMeasured = useCallback((key: string, height: number) => {
     if (measuredHeightsRef.current.get(key) === height) return;
     measuredHeightsRef.current.set(key, height);
-    pendingResetIndexRef.current = Math.min(
-      pendingResetIndexRef.current ?? index,
-      index,
-    );
-    if (resetFrameRef.current !== null) return;
-    resetFrameRef.current = window.requestAnimationFrame(() => {
-      resetFrameRef.current = null;
-      const resetIndex = pendingResetIndexRef.current ?? 0;
-      pendingResetIndexRef.current = null;
-      listRef.current?.resetAfterIndex(resetIndex, true);
-      if (shouldStickToBottomRef.current) {
-        window.requestAnimationFrame(scrollToBottom);
-      }
-    });
-  };
+    setMeasuredHeightsSnapshot({ heights: measuredHeightsRef.current });
+  }, []);
+
+  const handleResize = useCallback((size: { width: number }) => {
+    if (measuredWidthRef.current && measuredWidthRef.current !== size.width) {
+      measuredHeightsRef.current.clear();
+      setMeasuredHeightsSnapshot({ heights: measuredHeightsRef.current });
+    }
+    measuredWidthRef.current = size.width;
+  }, []);
+
+  const rowKey = useCallback(
+    (index: number) => {
+      const message = messages[index];
+      return message ? messageKey(message, index) : index;
+    },
+    [messages],
+  );
 
   return (
     <div
       ref={threadAreaRef}
       style={{ height: '100%', minHeight: 0, width: '100%' }}
     >
-      <VariableSizeList
-        ref={listRef}
+      <List
+        listRef={listRef}
         className="app-message-thread-card"
-        height={threadHeight || 320}
-        width="100%"
-        itemCount={messages.length}
-        itemSize={itemSize}
-        itemKey={(index) => messageKey(messages[index], index)}
-        outerRef={scrollRef}
+        style={{ height: threadHeight || 320, width: '100%' }}
+        defaultHeight={320}
+        rowCount={messages.length}
+        rowHeight={itemSize}
+        rowKey={rowKey}
+        rowComponent={MessageThreadRow}
+        rowProps={{
+          messages,
+          allMessages,
+          currentRoom,
+          username,
+          onRequestAccess,
+          onGrantAccess,
+          onSelectVersion,
+          onReply,
+          onEdit,
+          onDelete,
+          onVote,
+          onMessageUser,
+          onSendPublicKeyToUser,
+          onImportTransferredAccount,
+          onBlockUser,
+          onUnblockUser,
+          blockedUsers,
+          replyingTo,
+          editingMessageTimestamp,
+          socket,
+          getLocallyVerifiedMessageSecurityInfo,
+          childrenByParent,
+          getUnreadDirectRepliesCount,
+          markDirectRepliesRead,
+          expandedMessageIds,
+          onToggleExpanded: toggleExpanded,
+          onMeasure: handleRowMeasured,
+        }}
+        onResize={handleResize}
         onScroll={handleScroll}
-        onItemsRendered={({ visibleStartIndex }) => {
-          if (visibleStartIndex <= 1) onLoadOlder?.();
+        onRowsRendered={({ startIndex }) => {
+          if (startIndex <= 1) onLoadOlder?.();
         }}
-      >
-        {({ index, style }) => {
-          const message = messages[index];
-          const previousMessage = index > 0 ? messages[index - 1] : undefined;
-          const collapseIntoPrevious = isSameMessageRun(
-            previousMessage,
-            message,
-          );
-
-          return (
-            <MeasuredRow
-              style={style}
-              index={index}
-              measureKey={messageKey(message, index)}
-              onMeasure={handleRowMeasured}
-            >
-              <MessageWithReplies
-                message={message}
-                securityInfo={getLocallyVerifiedMessageSecurityInfo?.(message)}
-                getLocallyVerifiedMessageSecurityInfo={
-                  getLocallyVerifiedMessageSecurityInfo
-                }
-                allMessages={allMessages}
-                childrenByParent={childrenByParent}
-                room={currentRoom}
-                username={username}
-                onRequestAccess={onRequestAccess}
-                onGrantAccess={onGrantAccess}
-                onDenyAccess={(
-                  requestingUserId: string,
-                  originalRoom: string,
-                  messageTimestamp: number,
-                ) => {
-                  void (async () => {
-                    const keys = await loadKeysAsync();
-                    if (!socket || !username || !keys?.sessionId) return;
-                    const voterUserId = requireUserIdByUsername(username);
-                    const originalRoomId = requireRoomIdByName(originalRoom);
-                    void emitSignedMutation(socket, {
-                      event: SOCKET_EVENTS.CLIENT_DENY_ACCESS,
-                      payload: {
-                        requestingUserId,
-                        originalRoomId,
-                        messageTimestamp,
-                        sessionId: keys.sessionId,
-                      },
-                      userId: voterUserId,
-                      sessionId: keys.sessionId,
-                      claims: {
-                        requestingUserId,
-                        originalRoomId,
-                        messageTimestamp,
-                      },
-                    });
-                  })();
-                }}
-                onSelectVersion={onSelectVersion}
-                onReply={onReply}
-                onEdit={onEdit}
-                onDelete={onDelete}
-                onVote={onVote}
-                onMessageUser={onMessageUser}
-                onSendPublicKeyToUser={onSendPublicKeyToUser}
-                onImportTransferredAccount={onImportTransferredAccount}
-                onBlockUser={onBlockUser}
-                onUnblockUser={onUnblockUser}
-                blockedUsers={blockedUsers}
-                getUnreadDirectRepliesCount={getUnreadDirectRepliesCount}
-                markDirectRepliesRead={markDirectRepliesRead}
-                replyingTo={replyingTo}
-                editingMessageTimestamp={editingMessageTimestamp}
-                indentLevel={0}
-                collapseIntoPrevious={collapseIntoPrevious}
-                expandedMessageIds={expandedMessageIds}
-                onToggleExpanded={(expandedMessage) =>
-                  toggleExpanded(expandedMessage, index)
-                }
-              />
-            </MeasuredRow>
-          );
-        }}
-      </VariableSizeList>
+      />
     </div>
   );
 };

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { BlockTextInput } from './LayoutPrimitives';
-import { nameLengthError } from '../../utils/nameValidation';
+import { limitNameLength, nameLengthError } from '../../utils/nameValidation';
 
 export function CategoryCreateForm({ createCategory, onCreated, onPendingChange, disabled = false }: {
   createCategory: (label: string) => Promise<string>;
@@ -36,7 +36,7 @@ export function CategoryCreateForm({ createCategory, onCreated, onPendingChange,
     <BlockTextInput id="category-name" value={label} disabled={pending || disabled} autoFocus
       aria-invalid={!!validationError} aria-describedby={validationError ? 'category-name-error' : undefined}
       onFocus={event => event.currentTarget.select()}
-      onChange={event => setLabel(event.target.value)} />
+      onChange={event => setLabel(limitNameLength(event.target.value))} />
     <button type="submit" className="app-primary-button" disabled={pending || disabled || !label.trim() || !!validationError}>
       {pending ? 'Creating category...' : 'Create category'}
     </button>

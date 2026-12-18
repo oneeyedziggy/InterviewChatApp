@@ -7,7 +7,8 @@ import { FEATURES } from '../../constants';
 import { type Message, type MessageSecurityInfo } from '../../types/types';
 import { canUserViewMessage } from '../../utils/messages';
 import { CONTEXT_MENU_CLOSE_EVENT, closeOtherContextMenus } from '../../utils/contextMenuEvents';
-import { getCurrentUserId, getUsernameByUserId } from '../../utils/identityMap';
+import { getCurrentUserId, getRoomIdByName, getUsernameByUserId } from '../../utils/identityMap';
+import { getOwnershipSnapshot, isProtectedOwner } from '../../utils/ownership';
 import {
   readImportedTransferMarkers,
   transferImportMarker,
@@ -347,31 +348,6 @@ export const MessageWithReplies = ({
         }
       }}
     >
-      {isCompactMessage && (
-        <span
-          style={{
-            position: 'absolute',
-            right: '4px',
-            top: '4px',
-            fontSize: '11px',
-            color: 'var(--app-surface)',
-            background: 'color-mix(in srgb, var(--app-fg) 92%, black)',
-            border: '1px solid color-mix(in srgb, var(--app-fg) 72%, black)',
-            borderRadius: '10px',
-            padding: '1px 6px',
-            opacity: isCompactHovered ? 1 : 0,
-            transform: isCompactHovered ? 'translateX(0)' : 'translateX(4px)',
-            transition: 'opacity 140ms ease, transform 140ms ease',
-            pointerEvents: 'none',
-            whiteSpace: 'nowrap',
-            zIndex: 2,
-            boxShadow: '0 4px 12px rgba(0, 0, 0, 0.28)',
-          }}
-        >
-          {localTimestamp}
-        </span>
-      )}
-
       {indentLevel > 0 && (
         <>
           <div
@@ -581,7 +557,32 @@ export const MessageWithReplies = ({
           </span>
         )}
 
-        <div className="app-message-content" style={{ flex: 1, minWidth: 0 }}>
+        <div className="app-message-content" style={{ flex: 1, minWidth: 0, position: 'relative' }}>
+          {isCompactMessage && (
+            <span
+              className="app-message-timestamp"
+              style={{
+                position: 'absolute',
+                right: 0,
+                top: '4px',
+                fontSize: '11px',
+                color: 'var(--app-surface)',
+                background: 'color-mix(in srgb, var(--app-fg) 92%, black)',
+                border: '1px solid color-mix(in srgb, var(--app-fg) 72%, black)',
+                borderRadius: '10px',
+                padding: '1px 6px',
+                opacity: isCompactHovered ? 1 : 0,
+                transform: isCompactHovered ? 'translateX(0)' : 'translateX(4px)',
+                transition: 'opacity 140ms ease, transform 140ms ease',
+                pointerEvents: 'none',
+                whiteSpace: 'nowrap',
+                zIndex: 2,
+                boxShadow: '0 4px 12px rgba(0, 0, 0, 0.28)',
+              }}
+            >
+              {localTimestamp}
+            </span>
+          )}
           {renderMessageContent({
             message,
             isCompactMessage,
@@ -617,6 +618,12 @@ export const MessageWithReplies = ({
           setPendingSendKeyConfirm,
           currentUserId,
           isBlockedAuthor,
+          isProtectedAuthor: isProtectedOwner(
+            getOwnershipSnapshot(),
+            message.userId,
+            getRoomIdByName(room),
+            room,
+          ),
           pendingSendKeyConfirm,
           messageDisplayUsername,
           setTransferPassword,

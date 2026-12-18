@@ -49,8 +49,8 @@
   scroll-snap-stop: always;
 }
 
-.app-layout-row[data-carousel-mode='mobile'] .app-layout-pane::before,
-.app-layout-row[data-carousel-mode='mobile'] .app-layout-pane::after {
+.app-layout-row[data-carousel-mode='mobile'] .app-mobile-panel-header::before,
+.app-layout-row[data-carousel-mode='mobile'] .app-mobile-panel-header::after {
   content: '';
   position: absolute;
   top: 0;
@@ -61,11 +61,11 @@
   z-index: 6;
 }
 
-.app-layout-row[data-carousel-mode='mobile'] .app-layout-pane::before {
+.app-layout-row[data-carousel-mode='mobile'] .app-mobile-panel-header::before {
   left: 0;
 }
 
-.app-layout-row[data-carousel-mode='mobile'] .app-layout-pane::after {
+.app-layout-row[data-carousel-mode='mobile'] .app-mobile-panel-header::after {
   right: 0;
 }
 
@@ -85,6 +85,7 @@
   width: 34px;
   height: 34px;
   border: 1px solid var(--theme-border-color);
+  padding: 0;
   cursor: pointer;
 }
 
@@ -102,19 +103,19 @@
 }
 
 .app-layout-row[data-carousel-mode='mobile'][data-carousel-active-slide='0']
-.app-layout-pane-left::after {
+.app-layout-pane-left .app-mobile-panel-header::after {
   opacity: 1;
 }
 
 .app-layout-row[data-carousel-mode='mobile'][data-carousel-active-slide='1']
-.app-layout-pane-center::before,
+.app-layout-pane-center .app-mobile-panel-header::before,
 .app-layout-row[data-carousel-mode='mobile'][data-carousel-active-slide='1']
-.app-layout-pane-center::after {
+.app-layout-pane-center .app-mobile-panel-header::after {
   opacity: 1;
 }
 
 .app-layout-row[data-carousel-mode='mobile'][data-carousel-active-slide='2']
-.app-layout-pane-right::before {
+.app-layout-pane-right .app-mobile-panel-header::before {
   opacity: 1;
 }
 
@@ -229,6 +230,9 @@
 
   .app-home-shell {
     align-items: stretch;
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
   }
 }
 
@@ -243,8 +247,7 @@
   }
 
   .app-mobile-panel-header {
-    position: sticky;
-    top: 0;
+    position: relative;
     z-index: 12;
     display: grid;
     grid-template-columns: 40px minmax(0, 1fr) 40px;
@@ -266,4 +269,43 @@
 
 .app-right-panel-controls {
   container-type: inline-size;
+}
+
+.app-people-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.app-people-controls {
+  container-type: inline-size;
+  flex: 0 0 auto;
+  margin-bottom: 4px;
+}
+
+.app-people-heading-labels {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--app-muted);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 15px;
+  white-space: nowrap;
+}
+
+@container (max-width: 360px) {
+  .app-people-heading .app-invite-action-full {
+    display: none;
+  }
+
+  .app-people-heading .app-invite-action-short {
+    display: inline;
+  }
+}
+
+.app-architecture-link {
+  padding: 8px 12px;
 }

@@ -104,6 +104,7 @@ export type HomePresenceContextValue = {
   loggedInUsers: string[];
   activeUsers: string[];
   userLastSeen: Record<string, number>;
+  userJoinOrder?: string[];
   activeJoinRequests: JoinRequest[];
   currentRoom: string;
   handleMessageUser: (targetUser: string) => void;
@@ -143,6 +144,7 @@ export type HomePageState = {
   loggedInUsers: string[];
   activeUsers: string[];
   userLastSeen: Record<string, number>;
+  userJoinOrder?: string[];
   activeJoinRequests: JoinRequest[];
   newRoomName: string;
   userDraftMessage: string;

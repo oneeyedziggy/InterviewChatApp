@@ -3,20 +3,10 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
-import typescript from 'typescript';
+import { compileBrowserTypeScript as compile } from './compileBrowserTypeScript.mjs';
 
 const directory = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(directory, '..', '..', '..');
-const compile = async (file) =>
-  typescript
-    .transpileModule(await readFile(file, 'utf8'), {
-      compilerOptions: {
-        module: typescript.ModuleKind.ES2022,
-        target: typescript.ScriptTarget.ES2022,
-      },
-    })
-    .outputText;
-
 const files = {};
 const addTypeScript = async (url, file) => {
   let body = await compile(file);

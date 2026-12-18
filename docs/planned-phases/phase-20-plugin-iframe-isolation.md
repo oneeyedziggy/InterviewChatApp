@@ -154,6 +154,8 @@ Preserve the standalone fake host and shared deterministic simulation; do not in
 
 Use the browser-native client/canvas entry inside the isolated plugin document rather than retaining the QuickJS render-tree entry. Adapt its injected host to the asynchronous MessageChannel SDK. Neither its standalone fake host nor an iframe is allowed direct production transport/key access.
 
+For player speech, render text in a theme-aware SVG bubble: a square shape with rounded corners, coloring that gradients toward grey at the edges, and a small right-triangle tail pointing to the speaking player. Anchor the tail to the player's actual rendered position as players move and near viewport edges. Keep text readable in light and dark themes; speech still uses only the granted active-room message projection.
+
 Keep tile/inventory commands in an ordered lane. Concurrent pickup/placement is not safely solved by a CRDT map or counter: inventory consumption and item uniqueness depend on command order.
 
 Separate room log sequence, per-stream sequence, and game command frontier. The current reducer advances on each relevant durable event; adding another plugin stream must not strand it behind unrelated room events. Provide an explicit compatibility adapter.
@@ -225,7 +227,7 @@ A React key alone is not enough.
   - No room-only or display-only records may remain.
   - This replaces the current compensation-only rollback.
 - **Late members:** follow the per-scope history policy in [README global invariants](./README.md#global-invariants). Under today's transport there is no pre-join module-event history unless explicitly granted. Phases 22?23 finalize this policy on Automerge.
-- Creator/admin upgrade proposals need a deterministic migration boundary. New releases require individual consent unless the user explicitly opted into automatic enablement of future verified releases for that plugin. That opt-in never grants new capabilities or expands the authorized data scope; consent remains host-owned and revocable. The upgrade UI stays deferred to the scoped consent UI work.
+- Creator/admin upgrade proposals need a deterministic migration boundary. New releases require individual consent unless the user explicitly opted into automatic enablement of future verified releases for that plugin. That opt-in never grants new capabilities or expands the authorized data scope; consent remains host-owned and revocable. Coordinate the upgrade UI with [phase 20a](INDEX.md#phase-20a).
 
 ### Publication, moderation and operations
 
@@ -271,6 +273,7 @@ A React key alone is not enough.
 - Long wiki text/game state load is paged/projected within actual byte limits; bounded document/port/dependency/log/chunk queues, iframe resource/host responsiveness checks and explicit exhaustion states. Do not claim VM-style memory/deadline limits.
 - Offline/unsynced/unknown-outcome/rebase/recovery states remain visible outside the guest, with draft preservation and no automatic resend.
 - Chat reply/edit/delete/vote/unread/pagination features and external-chat modes survive; transforms remain local-only.
+- Tile World speech bubbles retain readable theme-aware styling and point to the correct player while moving and at viewport edges, including in light and dark themes.
 - Revocation/disposal cancels pending intents and rejects stale results before side effects. Failed guest code does not wipe canonical documents.
 - Accessibility, child DOM/editor behavior, host-confirmed sensitive actions and moderation-presence status; no untrusted HTML/scripts or dynamic imports entering the app-origin realm.
 - Plugin-host routing/TLS/cookie isolation, no API/SPA fallback on those hosts, CSP on error/redirect paths, artifact/template integrity, revoke/cache behavior and disabled child development reload.

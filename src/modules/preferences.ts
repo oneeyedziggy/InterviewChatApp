@@ -26,9 +26,11 @@ export type RoomPluginPreferences = Readonly<{
   accordionExpanded: boolean;
 }>;
 
-const emptyPreferences = (): RoomPluginPreferences => ({
+const emptyPreferences = (
+  accordionExpanded: boolean,
+): RoomPluginPreferences => ({
   enabled: [],
-  accordionExpanded: true,
+  accordionExpanded,
 });
 const scopeKey = (scope: PluginPreferenceScope) =>
   JSON.stringify([scope.serverId, scope.userId, scope.roomId]);
@@ -96,9 +98,10 @@ const requireScopeKeys = async (scope: PluginPreferenceScope) => {
 
 export const readRoomPluginPreferences = async (
   scope: PluginPreferenceScope,
+  defaultAccordionExpanded = true,
 ): Promise<RoomPluginPreferences> => {
   const encrypted = localStorage.getItem(storageKey(scope));
-  if (!encrypted) return emptyPreferences();
+  if (!encrypted) return emptyPreferences(defaultAccordionExpanded);
   const keys = await requireScopeKeys(scope);
   const decoded = JSON.parse(
     await decryptMessageForUser(encrypted, keys.privateKey),

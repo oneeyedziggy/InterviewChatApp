@@ -4,6 +4,8 @@ import { SOCKET_EVENTS } from '../../constants';
 import { useHomePageActions } from './useHomePageActions';
 import { createRoomCategory, renameRoomCategory } from '../../utils/homeSocket/categoryOrganization';
 import { renameRegularRoom } from '../../utils/homeSocket/roomManagement';
+import { setOwnershipSnapshot } from '../../utils/ownership';
+import * as inPageDialog from '../../utils/inPageDialog';
 
 const mocks = vi.hoisted(() => ({
   loadKeysAsync: vi.fn(),
@@ -28,6 +30,8 @@ vi.mock('../../utils/identityMap', () => ({
   getUserIdByUsername: mocks.getUserIdByUsername,
   requireUserIdByUsername: mocks.requireUserIdByUsername,
   getUsernameByUserId: vi.fn(),
+  getRoomIdByName: vi.fn(() => 'room-id'),
+  getRoomNameByRoomId: vi.fn(),
   requireRoomIdByName: vi.fn(),
   getCurrentUserId: () => localStorage.getItem('gpg_user_id') || undefined,
   requireCurrentUserId: () => {
@@ -88,9 +92,23 @@ describe('useHomePageActions makeNewRoom', () => {
   });
 
   afterEach(() => {
+    setOwnershipSnapshot({ serverOwners: [], roomOwners: {} });
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     localStorage.clear();
+  });
+
+  it('rejects a protected owner block at the action boundary', () => {
+    state.currentRoom = 'general';
+    mocks.getUserIdByUsername.mockReturnValue('owner');
+    setOwnershipSnapshot({ serverOwners: ['owner'], roomOwners: {} });
+    const show = vi.spyOn(inPageDialog, 'showInPageAlert').mockImplementation(() => {});
+    useHomePageActions(state).handleBlockUser('owner');
+    expect(show).toHaveBeenCalledWith(
+      'This owner is protected from blocking in this scope.',
+    );
+    expect(localStorage.getItem('gpg_user_public_keys')).toBeNull();
+    expect(state.setBlockedUsersState).not.toHaveBeenCalled();
   });
 
   const expectFailure = () => {

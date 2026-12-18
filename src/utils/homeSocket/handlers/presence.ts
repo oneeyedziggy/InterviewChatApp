@@ -22,6 +22,14 @@ export const registerPresenceHandler = (
       if (record.userLastSeen) {
         ctx.setUserLastSeen(record.userLastSeen as Record<string, number>);
       }
+      if ('userJoinOrder' in record) {
+        if (Array.isArray(record.userJoinOrder) &&
+            record.userJoinOrder.every((user) => typeof user === 'string')) {
+          ctx.setUserJoinOrder(record.userJoinOrder);
+        } else {
+          console.warn('[Socket] Invalid user join order:', record.userJoinOrder);
+        }
+      }
     }),
   );
 };

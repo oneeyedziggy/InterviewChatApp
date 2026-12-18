@@ -20,6 +20,7 @@ export type InitSocketArgs = {
   setCurrentRoom: Dispatch<SetStateAction<string>>;
   setRoomNotifications: Dispatch<SetStateAction<Record<string, number>>>;
   setUserLastSeen: Dispatch<SetStateAction<Record<string, number>>>;
+  setUserJoinOrder: Dispatch<SetStateAction<string[] | undefined>>;
   setRoomMembers: Dispatch<SetStateAction<Record<string, Set<string>>>>;
   setActiveJoinRequests: Dispatch<SetStateAction<JoinRequest[]>>;
   getSocket: () => Socket | undefined;

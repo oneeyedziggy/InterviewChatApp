@@ -34,6 +34,7 @@ vi.mock('../../contexts/home/useHomePageSelectors', () => homeRoomsMock);
 vi.mock('../../modules/catalog', () => ({
   fetchPluginCatalog: async () => ({ plugins: [] }),
 }));
+vi.mock('../OwnershipDialog', () => ({ OwnershipDialog: () => null }));
 
 vi.mock('../../utils/dmRooms', () => ({
   isDmRoom: (room: string) => room.startsWith('@dmid:'),
@@ -157,12 +158,7 @@ describe('HomeLeftPanel', () => {
         : homeRoomsState!.renameCategory;
       expect(rename).not.toHaveBeenCalled();
       fireEvent.change(input, { target: { value: '😀'.repeat(101) } });
-      expect(screen.getByRole('alert')).toHaveTextContent(
-        'at most 100 characters',
-      );
-      fireEvent.keyDown(input, { key: 'Enter' });
-      expect(rename).not.toHaveBeenCalled();
-      fireEvent.change(input, { target: { value: '😀'.repeat(100) } });
+      expect(input).toHaveValue('😀'.repeat(100));
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
       fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
       expect(rename).not.toHaveBeenCalled();
@@ -176,21 +172,13 @@ describe('HomeLeftPanel', () => {
     },
   );
 
-  it('explains the category creation length limit and disables submission', async () => {
+  it('limits category names while typing', async () => {
     const user = userEvent.setup();
     render(<HomeLeftPanel />);
     await user.click(screen.getByRole('button', { name: 'Add category' }));
     const input = screen.getByLabelText('Category name');
     fireEvent.change(input, { target: { value: 'x'.repeat(101) } });
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'Category name must be at most 100 characters',
-    );
-    expect(
-      screen.getByRole('button', { name: 'Create category' }),
-    ).toBeDisabled();
-    fireEvent.submit(input.closest('form')!);
-    expect(homeRoomsState!.createCategory).not.toHaveBeenCalled();
-    fireEvent.change(input, { target: { value: 'x'.repeat(100) } });
+    expect(input).toHaveValue('x'.repeat(100));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: 'Create category' }),

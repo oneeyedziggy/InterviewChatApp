@@ -1,6 +1,6 @@
-# Phase 37a: Governance UI pre-plan
+# Phase 37a: Governance UI
 
-Status: Pre-plan; implementation details are open.
+Status: Planned with [phase 37](INDEX.md#phase-37); implementation details remain open and require the separately approved governance specification.
 
 Plan proposal creation, eligible voters, ballots, deadlines, cancellations, interim visibility, tie/quorum/results, execution outcomes, and hidden-room privacy only after a separate approved governance specification exists.
 
@@ -18,4 +18,8 @@ Plan proposal creation, eligible voters, ballots, deadlines, cancellations, inte
 - Define quorum, ties, abstentions, ballot visibility/changes, deadlines, cancellation, and execution failures before planning UI implementation.
 - Preserve phase 37's protections for ownership continuity, emergency server deletion, recipient-bound invitations, and hidden-room privacy.
 
-Related: [Phase 37](../../planned-phases/INDEX.md#phase-37).
+## Verification
+
+After specification approval, test proposal, ballot, eligibility, deadline, tie/quorum, cancellation and execution-failure states across authorized and unauthorized viewers. A successful vote must not appear as a committed action before execution succeeds.
+
+Related: [Phase 37](INDEX.md#phase-37).

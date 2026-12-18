@@ -263,6 +263,7 @@ The plugin-document serving surface belongs to [phase 20](INDEX.md#phase-20--go-
 
 ## Host-visible conflict UI
 
+- Coordinate conflict-specific interaction and verification with [phase 22a](INDEX.md#phase-22a); do not defer required recovery beyond the feature release.
 - When a shared mutation conflicts with recipient blocking or another open authorization boundary, explain the scope, prerequisite, and whether the mutation was buffered, blocked, forked, or needs rebase.
 - Do not silently substitute UI filtering for failed cryptographic or authorization boundaries.
 - Keep rejected/out-of-date operations available for retry or recovery only after the user can understand the current policy and causal prerequisites.

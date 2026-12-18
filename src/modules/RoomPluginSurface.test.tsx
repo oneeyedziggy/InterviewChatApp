@@ -40,6 +40,7 @@ const mocks = vi.hoisted(() => ({
   artifact: vi.fn(),
   verify: vi.fn(),
   load: vi.fn(),
+  loadError: null as Error | null,
   readPosition: vi.fn(),
   writePosition: vi.fn(),
   getEventScope: vi.fn(),
@@ -62,9 +63,11 @@ vi.mock('./catalog', () => ({
   }),
   loadApprovedPlugin: async (id: string) => {
     mocks.load(id);
+    if (mocks.loadError) throw mocks.loadError;
     return {
       source: id === 'transform@1' ? 'transform-source' : 'guest-source',
       trust: 'third-party',
+      publisherId: 'publisher',
       manifest: {
         id,
         artifactDigest: mocks.grantDigest,
@@ -160,6 +163,10 @@ vi.mock('./tileWorldPosition', () => ({
   writeTileWorldPosition: mocks.writePosition,
 }));
 vi.mock('./PluginDirectory', () => ({
+  permissionLabels: {
+    'message:read': 'Read decrypted messages in this room',
+    'room:events': 'Send and receive plugin actions in this room',
+  },
   PluginDirectory: ({
     open,
     onChange,
@@ -207,6 +214,7 @@ describe('host-owned room plugin presentation', () => {
     mocks.boundDigest = digest;
     mocks.grantDigest = digest;
     mocks.protocolDigest = undefined;
+    mocks.loadError = null;
     mocks.send.mockReset().mockResolvedValue({});
     mocks.receive.mockReturnValue({ type: 'text', text: 'Custom surface' });
     mocks.bundled.length = 0;
@@ -532,7 +540,17 @@ describe('host-owned room plugin presentation', () => {
     );
   });
 
-  it('disposes the display when its grant is removed', async () => {
+  it('keeps the Tile World composer visible when its chat is collapsed', async () => {
+    mocks.displayId = 'chat-game@1';
+    mocks.mode = 'collapsible';
+    mocks.expanded = false;
+    render(<RoomPluginSurface {...props} />);
+    await screen.findByText('Custom surface');
+    expect(screen.getByTestId('external-chat')).not.toBeVisible();
+    expect(screen.getByLabelText('Trusted composer')).toBeVisible();
+  });
+
+  it('shows verified review details and enables a revoked local grant in one click', async () => {
     render(<RoomPluginSurface {...props} />);
     await screen.findByText('Custom surface');
     await userEvent.click(screen.getByRole('button', { name: 'Room plugins' }));
@@ -546,12 +564,36 @@ describe('host-owned room plugin presentation', () => {
     expect(
       screen.getByRole('list', { name: 'Enabled room plugins' }),
     ).toHaveTextContent('custom@1 (consent required)');
+    const review = await screen.findByRole('region', { name: 'Review room display' });
+    expect(review).toHaveTextContent('publisher');
+    expect(review).toHaveTextContent('Read decrypted messages in this room');
+    expect(review).toHaveTextContent(digest);
+    await userEvent.click(screen.getByRole('button', { name: 'Enable in this room' }));
+    await waitFor(() => expect(mocks.write).toHaveBeenLastCalledWith(
+      props.scope,
+      expect.objectContaining({ enabled: [
+        { id: 'custom@1', digest, permissions: ['message:read'] },
+      ] }),
+    ));
+  });
+
+  it('does not save consent if the release is revoked after review', async () => {
+    render(<RoomPluginSurface {...props} />);
+    await screen.findByText('Custom surface');
+    await userEvent.click(screen.getByRole('button', { name: 'Room plugins' }));
     await userEvent.click(
-      screen.getByRole('button', { name: 'Review room display' }),
-    );
-    expect(
       screen.getByRole('button', { name: 'Disable custom plugin' }),
-    ).toBeVisible();
+    );
+    await screen.findByRole('region', { name: 'Review room display' });
+    mocks.write.mockClear();
+    mocks.loadError = new Error('Plugin has been revoked');
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Enable in this room' }),
+    );
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Plugin has been revoked',
+    );
+    expect(mocks.write).not.toHaveBeenCalled();
   });
 
   it('checks approval again on focus and tears down unavailable code', async () => {

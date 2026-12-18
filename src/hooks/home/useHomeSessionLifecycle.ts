@@ -69,6 +69,7 @@ type UseHomeSessionLifecycleArgs = {
   setCurrentRoom: Dispatch<SetStateAction<string>>;
   setRoomNotifications: Dispatch<SetStateAction<Record<string, number>>>;
   setUserLastSeen: Dispatch<SetStateAction<Record<string, number>>>;
+  setUserJoinOrder: Dispatch<SetStateAction<string[] | undefined>>;
   setRoomMembers: Dispatch<SetStateAction<Record<string, Set<string>>>>;
   setActiveJoinRequests: Dispatch<SetStateAction<JoinRequest[]>>;
   setIsSwitchingServer: Dispatch<SetStateAction<boolean>>;
@@ -100,6 +101,7 @@ export const useHomeSessionLifecycle = ({
   setCurrentRoom,
   setRoomNotifications,
   setUserLastSeen,
+  setUserJoinOrder,
   setRoomMembers,
   setActiveJoinRequests,
   setIsSwitchingServer,
@@ -195,6 +197,7 @@ export const useHomeSessionLifecycle = ({
       setLoggedInUsers([]);
       setActiveUsers([]);
       setUserLastSeen({});
+      setUserJoinOrder(undefined);
       setRoomMembers({});
       setActiveJoinRequests([]);
       lastServerKey = nextServerKey;
@@ -252,6 +255,7 @@ export const useHomeSessionLifecycle = ({
         setCurrentRoom,
         setRoomNotifications,
         setUserLastSeen,
+        setUserJoinOrder,
         setRoomMembers,
         setActiveJoinRequests,
         getSocket,

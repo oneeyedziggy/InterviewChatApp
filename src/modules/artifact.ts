@@ -1,4 +1,4 @@
-import { sha256 } from '@noble/hashes/sha256';
+import { sha256 } from '@noble/hashes/sha2.js';
 import { isArtifactDigest } from './contract';
 
 export const MAX_COMPRESSED_PLUGIN_BYTES = 512 * 1024;
@@ -25,7 +25,7 @@ export const decodePluginArtifact = async (
   if (bytes[0] !== 0x1f || bytes[1] !== 0x8b || bytes[2] !== 0x08) {
     throw new Error('Plugin artifact must be gzip');
   }
-  const input = new ReadableStream<Uint8Array>({
+  const input = new ReadableStream<BufferSource>({
     start(controller) {
       controller.enqueue(bytes);
       controller.close();

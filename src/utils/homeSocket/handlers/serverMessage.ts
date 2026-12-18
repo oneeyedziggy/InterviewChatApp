@@ -52,8 +52,8 @@ const touchUserLastSeen = (ctx: HomeSocketContext, messages: unknown) => {
             (typeof msg.userId === 'string' && msg.userId) ||
             msg.username ||
             '';
-          if (userRef) {
-            updated[userRef] = Date.now();
+          if (userRef && Number.isFinite(msg.timestamp) && msg.timestamp > 0) {
+            updated[userRef] = Math.max(updated[userRef] ?? 0, msg.timestamp);
           }
         });
       },

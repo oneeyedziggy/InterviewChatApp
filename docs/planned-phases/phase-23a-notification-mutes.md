@@ -1,6 +1,6 @@
-# Room, category, and server notification and mute settings
+# Phase 23a: Room, category, and server notification and mute settings
 
-Status: Pre-plan; scope, inheritance, and notification behavior are open.
+Status: Planned after [phase 23](INDEX.md#phase-23); scope, inheritance, and notification behavior are open. Coordinate contract decisions with phase 23 before implementation.
 
 ## Goal
 
@@ -22,9 +22,13 @@ Let users control notifications and mute behavior at room, category, and server 
 - Decide whether settings are device-local or synchronized across a user's devices, and how temporary mutes or scheduled quiet hours behave.
 - Clarify effects on unread counts, active-room behavior, and reconnect/catch-up after a device is offline.
 
+## Verification
+
+Test inheritance, overrides, reset, category moves, unread accounting and reconnect. Verify muted users can still fetch/decrypt authorized content and that chosen notification outputs do not disclose plaintext to the server.
+
 ## Related phases
 
-- [Phase 11: Menu and list systematization](../../planned-phases/INDEX.md#phase-11) owns settings/action placement.
-- [Phase 12: Ownership and durable notifications](../../planned-phases/INDEX.md#phase-12) is prior art for durable ownership notices, but has a different purpose and audience.
-- [Phase 23: Chat sync on Automerge](../../planned-phases/INDEX.md#phase-23) owns chat unread semantics and delivery behavior that notification preferences must preserve.
-- [Room, user references, and pings](./room-user-references-and-pings.md) will need a compatible decision for mention alerts.
+- [Phase 11: Menu and list systematization](INDEX.md#phase-11) owns settings/action placement.
+- [Phase 12: Ownership and durable notifications](INDEX.md#phase-12) is prior art for durable ownership notices, but has a different purpose and audience.
+- [Phase 23: Chat sync on Automerge](INDEX.md#phase-23) owns chat unread semantics and delivery behavior that notification preferences must preserve.
+- [Room, user references, and pings](INDEX.md#phase-23b) will need a compatible decision for mention alerts.

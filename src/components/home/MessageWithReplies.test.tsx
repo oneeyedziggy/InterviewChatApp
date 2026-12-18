@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Message, MessageSecurityInfo } from '../../types/types';
 import { MessageWithReplies } from './MessageWithReplies';
+import { setOwnershipSnapshot } from '../../utils/ownership';
 
 vi.mock('../../utils/identityMap', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../utils/identityMap')>()),
@@ -22,6 +23,47 @@ const message = (id: string, timestamp: number, replyTo?: number): Message => ({
 
 describe('MessageWithReplies', () => {
   beforeEach(() => localStorage.clear());
+
+  it('keeps the compact timestamp beside the message action and allows replies', () => {
+    const compact = message('compact', 2);
+    const onReply = vi.fn();
+    const { container } = render(
+      <MessageWithReplies
+        message={compact}
+        allMessages={[compact]}
+        childrenByParent={new Map()}
+        room="room"
+        username="viewer"
+        onReply={onReply}
+        collapseIntoPrevious
+        expandedMessageIds={new Set()}
+        onToggleExpanded={vi.fn()}
+      />,
+    );
+
+    const content = container.querySelector('.app-message-content')!;
+    const timestamp = content.querySelector('.app-message-timestamp')!;
+    fireEvent.mouseEnter(content.parentElement!.parentElement!);
+    expect(timestamp).toHaveStyle({ opacity: '1' });
+    fireEvent.click(screen.getByRole('button', { name: 'Message actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Reply' }));
+    expect(onReply).toHaveBeenCalledWith(2);
+  });
+
+  it('does not offer blocking from an owner message menu', () => {
+    const root = message('owner-message', 1);
+    setOwnershipSnapshot({ serverOwners: ['other'], roomOwners: {} });
+    render(
+      <MessageWithReplies message={root} allMessages={[root]} childrenByParent={new Map()}
+        room="room" username="viewer" onMessageUser={vi.fn()}
+        onSendPublicKeyToUser={vi.fn()} onBlockUser={vi.fn()} onUnblockUser={vi.fn()}
+        expandedMessageIds={new Set()} onToggleExpanded={vi.fn()} />,
+    );
+    fireEvent.contextMenu(screen.getByText('other'));
+    expect(screen.getByRole('menuitem', { name: 'Message' })).toBeVisible();
+    expect(screen.queryByRole('menuitem', { name: 'Block' })).not.toBeInTheDocument();
+    setOwnershipSnapshot({ serverOwners: [], roomOwners: {} });
+  });
 
   it('expands nested replies and routes the selected reply action', () => {
     const root = message('root', 1);

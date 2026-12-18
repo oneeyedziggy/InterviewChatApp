@@ -11,7 +11,7 @@ import {
 } from './catalog';
 import type { PluginManifest } from './contract';
 import type { PluginTrust } from './trust';
-import { PluginDirectory } from './PluginDirectory';
+import { permissionLabels, PluginDirectory } from './PluginDirectory';
 import {
   readRoomPluginPreferences,
   writeRoomPluginPreferences,
@@ -100,6 +100,13 @@ const SurfaceInstance = ({
     view: PluginView | null;
   } | null>(null);
   const [error, setError] = useState('');
+  const [review, setReview] = useState<{
+    key: string;
+    manifest: PluginManifest;
+    trust: PluginTrust;
+    publisher: string;
+  } | null>(null);
+  const [approving, setApproving] = useState(false);
   const active = useRef(true);
   const transport = useRef<ReturnType<typeof createModuleTransport> | null>(
     null,
@@ -207,11 +214,12 @@ const SurfaceInstance = ({
   useEffect(() => {
     const controller = new AbortController();
     active.current = true;
-    void Promise.all([
-      readRoomPluginPreferences(JSON.parse(scopeValue)),
-      fetchRoomDisplay(scope.roomId, controller.signal),
-    ])
-      .then(([prefs, display]) => {
+    void fetchRoomDisplay(scope.roomId, controller.signal)
+      .then(async (display) => {
+        const prefs = await readRoomPluginPreferences(
+          JSON.parse(scopeValue),
+          display?.moduleId !== 'chat-game@1',
+        );
         if (controller.signal.aborted) return;
         setPreferences(prefs);
         setBinding(display);
@@ -657,6 +665,7 @@ const SurfaceInstance = ({
   );
   const chatComposer = fallbackReadOnly ? null : composer;
   const pendingDisplay =
+    preferences &&
     binding &&
     (binding.moduleId !== 'text@1' ||
       binding.digest !== TEXT_PLUGIN_MANIFEST.artifactDigest) &&
@@ -674,6 +683,87 @@ const SurfaceInstance = ({
             manifest.artifactDigest === binding.digest,
         )?.displayName || binding.moduleId
       : null;
+  const reviewKey =
+    pendingDisplay && binding
+      ? JSON.stringify([scopeValue, binding.moduleId, binding.digest])
+      : null;
+  useEffect(() => {
+    if (!reviewKey || !binding) return;
+    const controller = new AbortController();
+    setReview(null);
+    void (async () => {
+      const bundled = ALL_BUNDLED_PLUGIN_RELEASES.find(
+        (manifest) =>
+          manifest.id === binding.moduleId &&
+          manifest.artifactDigest === binding.digest,
+      );
+      if (bundled) {
+        const value = await verifyBundledPlugin(
+          bundled,
+          bundledPluginArtifact(bundled.id, bundled.artifactDigest),
+        );
+        return { ...value, publisher: 'App' };
+      }
+      const value = await loadApprovedPlugin(
+        binding.moduleId,
+        binding.digest,
+        controller.signal,
+      );
+      return { ...value, publisher: value.publisherId };
+    })()
+      .then(({ manifest, trust, publisher }) => {
+        if (!controller.signal.aborted)
+          setReview({ key: reviewKey, manifest, trust, publisher });
+      })
+      .catch((reason) => {
+        if (!controller.signal.aborted)
+          setError(
+            reason instanceof Error ? reason.message : 'Plugin review failed',
+          );
+      });
+    return () => controller.abort();
+  }, [reviewKey, binding]);
+  const currentReview = review?.key === reviewKey ? review : null;
+  const approveReview = async () => {
+    if (!currentReview || !preferences || approving) return;
+    setApproving(true);
+    try {
+      const manifest = currentReview.manifest;
+      if (currentReview.trust === 'first-party') {
+        await verifyBundledPlugin(
+          manifest,
+          bundledPluginArtifact(manifest.id, manifest.artifactDigest),
+        );
+      } else {
+        const fresh = await loadApprovedPlugin(manifest.id, manifest.artifactDigest);
+        if (
+          JSON.stringify(fresh.manifest) !== JSON.stringify(manifest) ||
+          fresh.publisherId !== currentReview.publisher ||
+          fresh.trust !== currentReview.trust
+        )
+          throw new Error('Plugin changed; review it again');
+      }
+      if (!active.current || currentInstanceKey.current !== instanceKey) return;
+      await changePreferences({
+        ...preferences,
+        enabled: [
+          ...preferences.enabled.filter((grant) => grant.id !== manifest.id),
+          {
+            id: manifest.id,
+            digest: manifest.artifactDigest,
+            permissions: [...manifest.permissions],
+          },
+        ],
+      });
+    } catch (reason) {
+      if (active.current)
+        setError(
+          reason instanceof Error ? reason.message : 'Plugin approval failed',
+        );
+    } finally {
+      if (active.current) setApproving(false);
+    }
+  };
   const enabledPlugins = (preferences?.enabled || [])
     .map((grant) => ({
       grant,
@@ -705,6 +795,7 @@ const SurfaceInstance = ({
     <div className="app-room-plugin-toolbar">
       <button
         type="button"
+        className="app-secondary-button"
         title="Room plugins"
         aria-label="Room plugins"
         onClick={() => setDirectory(true)}
@@ -829,18 +920,52 @@ const SurfaceInstance = ({
       <div className="app-message-thread-area">
         {toolbar}
         {error && <div role="alert">{error}</div>}
-        {pendingDisplay && !error && (
-          <p role="status">
-            {pendingDisplay} requires your consent.{' '}
-            <button
-              type="button"
-              className="app-secondary-button"
-              onClick={() => setDirectory(true)}
-            >
-              Review room display
-            </button>
-          </p>
-        )}
+        {pendingDisplay &&
+          !error &&
+          (currentReview ? (
+            <section aria-label="Review room display">
+              <h2>Enable {currentReview.manifest.displayName}?</h2>
+              <p>
+                <strong>Publisher:</strong> {currentReview.publisher}
+              </p>
+              <p>
+                <strong>Plugin ID:</strong> {currentReview.manifest.id}
+              </p>
+              <p style={{ overflowWrap: 'anywhere' }}>
+                <strong>Release digest:</strong>{' '}
+                {currentReview.manifest.artifactDigest}
+              </p>
+              <p>
+                <strong>Verification:</strong>{' '}
+                {currentReview.trust === 'third-party'
+                  ? 'Third-party: not endorsed by this app'
+                  : currentReview.trust === 'first-party'
+                    ? 'First-party, verified by app'
+                    : 'Trusted publisher, verified by app'}
+              </p>
+              <p>
+                <strong>Requested permissions:</strong>
+              </p>
+              <ul>
+                {currentReview.manifest.permissions.map((permission) => (
+                  <li key={permission}>{permissionLabels[permission]}</li>
+                ))}
+              </ul>
+              {currentReview.manifest.permissions.includes('message:read') && (
+                <p>This plugin can read decrypted room messages.</p>
+              )}
+              <button
+                type="button"
+                className="app-primary-button"
+                disabled={approving}
+                onClick={() => void approveReview()}
+              >
+                {approving ? 'Enabling...' : 'Enable in this room'}
+              </button>
+            </section>
+          ) : (
+            <p role="status">Verifying {pendingDisplay} for review...</p>
+          ))}
         {gameUpdate && !error && (
           <p role="status">
             A Tile World update is available.{' '}
@@ -854,7 +979,7 @@ const SurfaceInstance = ({
           </p>
         )}
         {custom}
-        {mode === 'visible' && !pinnedTextDisplay && chat}
+        {mode === 'visible' && !pinnedTextDisplay && !pendingDisplay && chat}
         {mode === 'collapsible' && preferences && (
           <details
             open={preferences.accordionExpanded}
@@ -879,12 +1004,15 @@ const SurfaceInstance = ({
               }}
             >
               {chat}
-              {chatComposer}
+              {display?.manifest.id !== 'chat-game@1' && chatComposer}
             </div>
           </details>
         )}
       </div>
       {mode === 'visible' && chatComposer}
+      {mode === 'collapsible' &&
+        display?.manifest.id === 'chat-game@1' &&
+        chatComposer}
       {preferences && (
         <PluginDirectory
           open={directory}

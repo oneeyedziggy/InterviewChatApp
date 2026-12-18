@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=20.9.0"
+    "node": ">=26.15.0"
   },
   "scripts": {
     "dev": "node scripts/client.mjs dev",
@@ -15,7 +15,7 @@
     "start": "go -C server-go run .",
     "dev:client": "node scripts/client.mjs dev",
     "dev:server": "go -C server-go run github.com/air-verse/air@v1.63.0 -c .air.toml",
-    "lint": "eslint .",
+    "lint": "oxlint .",
     "test": "vitest",
     "test:watch": "vitest --watch",
     "test:ui": "vitest --ui",
@@ -25,49 +25,49 @@
     "test:e2e:prebuilt": "playwright test"
   },
   "dependencies": {
-    "@noble/hashes": "^1.8.0",
-    "gojs": "^4.0.4",
-    "jsdom": "^22.1.0",
-    "lucide-react": "^1.53.0",
-    "mermaid": "12.2.0",
-    "openpgp": "^6.3.1",
-    "quickjs-emscripten": "0.31.0",
-    "react": "18.2.0",
-    "react-dom": "18.2.0",
-    "react-router-dom": "7.18.5",
-    "react-window": "^1.8.11",
+    "@noble/hashes": "^2.5.0",
+    "gojs": "^4.0.6",
+    "lucide-react": "^1.89.0",
+    "mermaid": "12.4.1",
+    "openpgp": "^6.3.3",
+    "quickjs-emscripten": "0.32.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-router-dom": "^7.18.7",
+    "react-window": "^2.5.5",
     "simple-markdown": "^0.7.3",
-    "styled-components": "^6.5.3",
-    "typescript": "5.2.2",
-    "uuid": "^11.1.1"
+    "styled-components": "^6.7.0"
   },
   "devDependencies": {
-    "@playwright/test": "^1.63.0",
+    "@playwright/test": "^1.65.2",
     "@rsbuild/core": "^2.3.2",
     "@rsbuild/plugin-react": "^2.1.1",
-    "@tailwindcss/postcss": "^4.3.3",
-    "@testing-library/jest-dom": "^6.9.1",
-    "@testing-library/react": "^14.3.1",
-    "@testing-library/user-event": "^14.6.7",
-    "@types/node": "^24.13.5",
-    "@types/react": "18.2.21",
-    "@types/react-dom": "18.2.7",
-    "@types/react-window": "^1.8.8",
-    "@types/uuid": "^9.0.8",
-    "@vitejs/plugin-react": "^4.7.0",
-    "@vitest/coverage-v8": "5.0.5",
-    "@vitest/ui": "5.0.5",
+    "@tailwindcss/postcss": "^4.3.5",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "^14.6.14",
+    "@types/node": "26.6.11",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "@vitest/coverage-v8": "5.1.2",
+    "@vitest/ui": "5.1.2",
     "esbuild": "^0.28.2",
-    "eslint": "^9.39.5",
-    "eslint-plugin-react-hooks": "^7.1.1",
-    "tailwindcss": "^4.3.3",
-    "typescript-eslint": "^8.73.0",
-    "vitest": "5.0.5"
+    "jsdom": "^31.0.1",
+    "oxlint": "^1.97.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "7.0.2",
+    "vite": "^8.4.2",
+    "vitest": "5.1.2"
   },
   "overrides": {
     "cross-spawn@7": "7.1.2",
     "dompurify@3": "3.5.1",
-    "minimatch@11": "11.0.13",
-    "ws@8": "8.23.2"
+    "minimatch@11": "11.0.12",
+    "ws@8": "8.23.1"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true
   }
 }

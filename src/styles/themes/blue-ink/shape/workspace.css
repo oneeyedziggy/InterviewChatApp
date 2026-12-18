@@ -1,5 +1,5 @@
-.app-layout-row[data-carousel-mode='mobile'] .app-layout-pane::before,
-.app-layout-row[data-carousel-mode='mobile'] .app-layout-pane::after {
+.app-layout-row[data-carousel-mode='mobile'] .app-mobile-panel-header::before,
+.app-layout-row[data-carousel-mode='mobile'] .app-mobile-panel-header::after {
   transition: opacity 180ms ease;
 }
 

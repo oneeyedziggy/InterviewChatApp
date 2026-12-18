@@ -67,6 +67,12 @@ describe('encrypted per-room plugin grants', () => {
     ).toEqual([]);
   });
 
+  it('uses the requested initial layout without overriding a saved preference', async () => {
+    expect((await readRoomPluginPreferences(scope, false)).accordionExpanded).toBe(false);
+    await writeRoomPluginPreferences(scope, { enabled: [], accordionExpanded: true });
+    expect((await readRoomPluginPreferences(scope, false)).accordionExpanded).toBe(true);
+  });
+
   it('rejects copied ciphertext records and changed accounts', async () => {
     await writeRoomPluginPreferences(scope, preferences);
     localStorage.setItem(

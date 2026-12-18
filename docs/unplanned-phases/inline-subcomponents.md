@@ -34,8 +34,8 @@ This is a pre-plan, not approval to add a generic plugin API or to ship every ex
 
 ## Related phases
 
-- [Phase 20: Plugin iframe isolation](../../planned-phases/INDEX.md#phase-20) owns plugin execution, consent, host capabilities, and trust boundaries.
-- [Phase 21: Message envelope and blocking crypto](../../planned-phases/INDEX.md#phase-21) owns signed/encrypted operation context and recipient rules.
-- [Phase 22: Automerge document engine](../../planned-phases/INDEX.md#phase-22) owns shared-document operations, validation, and admission.
-- [Phase 23: Chat sync on Automerge](../../planned-phases/INDEX.md#phase-23) owns chat semantics and message synchronization.
-- [Phase 24: Reaction contract](../../planned-phases/INDEX.md#phase-24) is related UI/model prior art, not a component API.
+- [Phase 20: Plugin iframe isolation](../planned-phases/INDEX.md#phase-20) owns plugin execution, consent, host capabilities, and trust boundaries.
+- [Phase 21: Message envelope and blocking crypto](../planned-phases/INDEX.md#phase-21) owns signed/encrypted operation context and recipient rules.
+- [Phase 22: Automerge document engine](../planned-phases/INDEX.md#phase-22) owns shared-document operations, validation, and admission.
+- [Phase 23: Chat sync on Automerge](../planned-phases/INDEX.md#phase-23) owns chat semantics and message synchronization.
+- [Phase 24: Reaction contract](../planned-phases/INDEX.md#phase-24) is related UI/model prior art, not a component API.

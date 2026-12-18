@@ -1,4 +1,5 @@
 import { UserListPanel } from '../UserListPanel';
+import { InviteDialog } from '../InviteDialog';
 import { ThemeToggleStretch } from '../ThemeToggle';
 import {
   SidePanel,
@@ -35,6 +36,7 @@ export const HomeRightPanel = () => {
     loggedInUsers,
     activeUsers,
     userLastSeen,
+    userJoinOrder,
     blockedUsers,
     activeJoinRequests,
     currentRoom,
@@ -71,20 +73,17 @@ export const HomeRightPanel = () => {
                 <ThemeToggleStretch compact />
               </div>
             </div>
-            <div
-              style={{ ...rightSidebarSectionTitleStyle, marginBottom: '2px' }}
-            >
-              Users
-            </div>
             <UserListPanel
               currentUsername={username}
               loggedInUsers={loggedInUsers}
               activeUsers={activeUsers}
               userLastSeen={userLastSeen}
+              userJoinOrder={userJoinOrder}
               blockedUsers={blockedUsers}
               currentRoomId={currentRoomId}
               currentRoomLabel={currentRoom}
               socket={socket}
+              headingActions={<InviteDialog />}
               onMessageUser={handleMessageUser}
               onSendPublicKey={(user) => {
                 setKeyTransferPassword('');
@@ -212,7 +211,7 @@ export const HomeRightPanel = () => {
                 href={withBasePath('/diagrams/')}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex min-h-[36px] items-center rounded-md border border-app-border bg-app-surface px-[12px] py-[8px] text-[13px] font-semibold text-app-muted transition-colors duration-150 hover:bg-app-panel hover:text-app-fg"
+                className="app-architecture-link inline-flex min-h-[36px] items-center rounded-md border border-app-border bg-app-surface text-[13px] font-semibold text-app-muted transition-colors duration-150 hover:bg-app-panel hover:text-app-fg"
               >
                 Architecture diagrams
               </a>

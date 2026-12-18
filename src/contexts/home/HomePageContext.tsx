@@ -83,6 +83,7 @@ export function HomePageProvider({ children }: { children: ReactNode }) {
     loggedInUsers: state.loggedInUsers,
     activeUsers: state.activeUsers,
     userLastSeen: state.userLastSeen,
+    userJoinOrder: state.userJoinOrder,
     activeJoinRequests: state.activeJoinRequests,
     currentRoom: state.currentRoom,
     handleMessageUser: actions.handleMessageUser,

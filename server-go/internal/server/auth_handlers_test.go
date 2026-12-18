@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -18,6 +19,18 @@ import (
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
 )
+
+func TestUserJoinOrderExcludesUnknownAndFormerMembers(t *testing.T) {
+	server := &ChatServer{
+		userJoinedAt: map[string]int64{"later": 30, "first": 10, "tied": 30, "unknown": 0, "left": 1},
+		userPubKeys:  map[string]string{"first": "key", "later": "key", "tied": "key", "unknown": "key"},
+	}
+	got := server.userJoinOrderLocked()
+	want := []string{"first", "later", "tied"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("join order = %v, want %v", got, want)
+	}
+}
 
 func TestRegularMessageBroadcastRequiresAuthenticatedSocket(t *testing.T) {
 	server := newIntegrationTestServer(t)
@@ -104,10 +117,14 @@ func TestRegularMessageBroadcastRequiresAuthenticatedSocket(t *testing.T) {
 		server.mu.Lock()
 		server.userPubKeys[userID] = user.publicKey
 		server.hasSentJoinMsg[userID] = true
+		server.userJoinedAt[userID] = 10
 		server.mu.Unlock()
 		conn := connect()
 		sendSigned(conn, user, EventClientRequestInitialData, 1, `{}`)
-		readEvent(conn, EventInitialData)
+		initial := readEvent(conn, EventInitialData)
+		if _, ok := initial["userJoinOrder"].([]interface{}); !ok {
+			t.Fatalf("initial data missing join order: %+v", initial)
+		}
 		return conn, user
 	}
 
@@ -126,6 +143,13 @@ func TestRegularMessageBroadcastRequiresAuthenticatedSocket(t *testing.T) {
 		t.Fatalf("unauthenticated request did not receive an error: %+v", result)
 	}
 	server.broadcastUserListUpdate()
+	for {
+		payload := readEvent(sender, EventServerUserListUpdate)
+		order, ok := payload["userJoinOrder"].([]interface{})
+		if ok && len(order) == 3 {
+			break
+		}
+	}
 	server.emitNamespaceSigned(sio.Of("/"), EventServerNewRoom, map[string]interface{}{"marker": "before-revocation"})
 	for _, conn := range []*websocket.Conn{sender, receiver, receiverSecond, revoked} {
 		if payload := readEvent(conn, EventServerNewRoom); payload["marker"] != "before-revocation" {

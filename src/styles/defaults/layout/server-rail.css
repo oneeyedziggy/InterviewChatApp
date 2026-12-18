@@ -36,6 +36,14 @@
   width: 30px;
 }
 
+.app-server-tabs-viewport {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+}
+
 .app-server-tabs-list {
   display: flex;
   flex: 1 1 auto;
@@ -43,6 +51,44 @@
   flex-direction: column;
   gap: 7px;
   overflow-y: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.app-server-tabs-list::-webkit-scrollbar {
+  display: none;
+}
+
+.app-server-tabs-viewport--overflow .app-server-tabs-list {
+  padding-block: 28px;
+}
+
+.app-server-scroll {
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  display: flex;
+  width: 28px;
+  height: 24px;
+  align-items: center;
+  justify-content: center;
+  transform: translateX(-50%) rotate(90deg);
+  border: 1px solid var(--theme-border-color);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.app-server-scroll:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.app-server-scroll--before {
+  top: 2px;
+}
+
+.app-server-scroll--after {
+  bottom: 2px;
 }
 
 .app-server-tab-row {
@@ -54,7 +100,7 @@
 }
 
 .app-server-tab-row:not(.app-server-tab-row--active) {
-  margin-right: 4px;
+  width: calc(100% - 8px);
 }
 
 .app-server-tab {
@@ -109,7 +155,9 @@
 
 .app-server-tab--add {
   flex: 0 0 auto;
+  width: calc(100% - 8px);
   justify-content: center;
+  padding: 6px;
 }
 
 .app-server-tabs-panel--collapsed .app-server-tab:not(.app-server-tab--add) {
@@ -167,11 +215,36 @@
     flex: 0 0 30px;
   }
 
+  .app-server-tabs-viewport {
+    align-self: stretch;
+  }
+
   .app-server-tabs-list {
     flex-direction: row;
     align-self: stretch;
+    min-width: 0;
     overflow-x: auto;
     overflow-y: hidden;
+  }
+
+  .app-server-tabs-viewport--overflow .app-server-tabs-list {
+    padding-block: 0;
+    padding-inline: 28px;
+  }
+
+  .app-server-scroll {
+    top: 50%;
+    bottom: auto;
+    transform: translateY(-50%);
+  }
+
+  .app-server-scroll--before {
+    left: 0;
+  }
+
+  .app-server-scroll--after {
+    right: 0;
+    left: auto;
   }
 
   .app-server-tab {
@@ -181,11 +254,18 @@
 
   .app-server-tab-row {
     width: auto;
+    min-height: 0;
     max-width: min(36vw, 15rem);
+  }
+
+  .app-server-tab-row:not(.app-server-tab-row--active) {
+    width: auto;
+    margin-bottom: 4px;
   }
 
   .app-server-tab-row .app-server-tab {
     min-width: 0;
+    min-height: 0;
     max-width: none;
     flex: 1 1 auto;
   }
@@ -193,6 +273,8 @@
   .app-server-tab--add {
     flex: 0 0 38px;
     width: 38px;
+    min-height: 0;
+    margin-bottom: 4px;
     padding: 0;
   }
 
@@ -221,9 +303,9 @@
   }
 
   .app-server-tabs-panel--collapsed .app-server-tab-row {
-    width: 62px;
+    width: 42px;
     max-width: none;
-    flex-basis: 62px;
+    flex-basis: 42px;
   }
 
   .app-server-tabs-panel--collapsed .app-server-tab-row .app-server-tab {

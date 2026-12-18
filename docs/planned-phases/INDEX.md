@@ -114,6 +114,31 @@ File: [Phase 12b: Co-ownership, transfers, and notifications](../complete/phase-
 Status: complete
 File: [Phase 12c: Ownership UI](../complete/phase-12c-ownership-ui.md)
 
+## phase-12d
+
+Status: planned
+File: [Phase 12d: Settings shell](phase-12d-settings-shell.md)
+
+## phase-12e
+
+Status: planned
+File: [Phase 12e: Codebase feature audit](phase-12e-codebase-feature-audit.md)
+
+## phase-12f
+
+Status: planned
+File: [Phase 12f: Error handling and user privacy](phase-12f-error-handling-and-user-privacy.md)
+
+## phase-12g
+
+Status: planned
+File: [Phase 12g: Server menu adjustments](phase-12g-server-menu-adjustments.md)
+
+## phase-12h
+
+Status: planned
+File: [Phase 12h: Zero-server onboarding](phase-12h-zero-server-onboarding.md)
+
 ## phase-13
 
 Status: planned
@@ -129,6 +154,11 @@ File: [Phase 13a: Capability foundation and enforcement](phase-13a-capability-fo
 Status: planned
 File: [Phase 13b: Permission and role editors](phase-13b-permission-editors.md)
 
+## phase-13c
+
+Status: planned
+File: [Phase 13c: Ownership visibility preferences](phase-13c-ownership-visibility-preferences.md)
+
 ## phase-14
 
 Status: planned
@@ -138,6 +168,11 @@ File: [Phase 14: Role-history log](phase-14-role-history-log.md)
 
 Status: planned
 File: [Phase 14a: Revisioned authority history and proof](phase-14a-authority-proof.md)
+
+## phase-14b
+
+Status: planned
+File: [Phase 14b: Role-history UI decision](phase-14b-role-history-ui-decision.md)
 
 ## phase-15
 
@@ -179,10 +214,20 @@ File: [Phase 16b: Invite-only room release](phase-16b-private-room-release.md)
 Status: planned
 File: [Phase 17: Temporary server-wide administrator room access](phase-17-temporary-owner-access.md)
 
+## phase-17a
+
+Status: planned
+File: [Phase 17a: Temporary owner access UI](phase-17a-temporary-owner-access-ui.md)
+
 ## phase-18
 
 Status: planned
 File: [Phase 18: Deletion and recovery](phase-18-deletion-and-recovery.md)
+
+## phase-18a
+
+Status: planned
+File: [Phase 18a: Local notes and aliases](phase-18a-local-notes-and-aliases.md)
 
 ## phase-19
 
@@ -194,20 +239,55 @@ File: [Phase 19: Design foundation verification](phase-19-design-foundation-veri
 Status: planned
 File: [Phase 20: Plugin iframe isolation](phase-20-plugin-iframe-isolation.md)
 
+## phase-20a
+
+Status: planned
+File: [Phase 20a: Plugin consent UI](phase-20a-plugin-consent-ui.md)
+
 ## phase-21
 
 Status: planned
 File: [Phase 21: Message envelope and blocking crypto (msg-v3)](phase-21-message-envelope-and-blocking-crypto.md)
+
+## phase-21a
+
+Status: planned
+File: [Phase 21a: Encryption and trust UI](phase-21a-encryption-trust-ui.md)
 
 ## phase-22
 
 Status: planned
 File: [Phase 22: Automerge document engine](phase-22-automerge-document-engine.md)
 
+## phase-22a
+
+Status: planned
+File: [Phase 22a: Shared-document conflict UI](phase-22a-shared-document-conflict-ui.md)
+
 ## phase-23
 
 Status: planned
 File: [Phase 23: Chat sync on Automerge](phase-23-chat-sync-on-automerge.md)
+
+## phase-23a
+
+Status: planned
+File: [Phase 23a: Notification and mute settings](phase-23a-notification-mutes.md)
+
+## phase-23b
+
+Status: planned
+File: [Phase 23b: Room and user references and pings](phase-23b-room-user-references-and-pings.md)
+
+## phase-23c
+
+Status: planned
+File: [Phase 23c: Room sub-tabs](phase-23c-room-subtabs.md)
+
+## phase-23d
+
+Status: planned
+File: [Phase 23d: Server-independent experience exploration](phase-23d-server-independent-exploration.md)
 
 ## phase-24
 
@@ -279,10 +359,20 @@ File: [Phase 36: Expressive-theme validation](phase-36-expressive-theme-validati
 Status: planned
 File: [Phase 37: Governance and voting workshop](phase-37-governance-and-voting.md)
 
+## phase-37a
+
+Status: planned
+File: [Phase 37a: Governance UI](phase-37a-governance-ui.md)
+
 ## phase-38
 
 Status: planned
 File: [Phase 38: WebRTC calls (plugin extension)](phase-38-webrtc-calls.md)
+
+## phase-38a
+
+Status: planned
+File: [Phase 38a: Calls UI](phase-38a-calls-ui.md)
 
 ## mls-status--enabling-mls
 

@@ -5,7 +5,7 @@ type Props = {
   id: string;
   label: string;
   ids: readonly string[];
-  container: RefObject<HTMLElement>;
+  container: RefObject<HTMLElement | null>;
   onMove: (beforeId?: string) => void;
   onMoveCategory?: (direction: -1 | 1) => void;
   onPreview: (x: number, y: number) => void;

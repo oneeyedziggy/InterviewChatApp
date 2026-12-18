@@ -45,7 +45,7 @@ describe('useHomeSessionLifecycle', () => {
         authToken, username, setAuthToken, setUsername,
         setBlockedUsers: noop, setChatValues: noop, setUserList: noop,
         setLoggedInUsers: noop, setActiveUsers: noop, setRoomList: noop,
-        setCurrentRoom: noop, setRoomNotifications: noop, setUserLastSeen: noop,
+        setCurrentRoom: noop, setRoomNotifications: noop, setUserLastSeen: noop, setUserJoinOrder: noop,
         setRoomMembers: noop, setActiveJoinRequests: noop,
         setIsSwitchingServer: noop, onForceReauth,
         getSocket: () => socket as any, getLeftRooms: () => new Set(),

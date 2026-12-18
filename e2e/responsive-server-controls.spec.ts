@@ -1,4 +1,6 @@
 import type { Locator, Page, TestInfo } from '@playwright/test';
+import { build } from 'esbuild';
+import { resolve } from 'node:path';
 import { test, expect } from './fixtures/server';
 
 const password = 'E2e-Only-Password!724';
@@ -57,6 +59,24 @@ async function capture(page: Page, testInfo: TestInfo, name: string) {
   await testInfo.attach(name, { path, contentType: 'image/png' });
 }
 
+async function showPeople(page: Page) {
+  if ((page.viewportSize()?.width ?? 0) < 768) {
+    const carousel = page.locator('.app-layout-row');
+    await expect(carousel).toHaveAttribute('data-carousel-mode', 'mobile');
+    if (await carousel.getAttribute('data-carousel-active-slide') === '0') {
+      await page.getByRole('complementary', { name: 'Rooms panel' })
+        .getByRole('button', { name: 'Next panel' }).click();
+    }
+    if (await carousel.getAttribute('data-carousel-active-slide') !== '2') {
+      await page.getByRole('region', { name: 'Messages and composer panel' })
+        .getByRole('button', { name: 'Next panel' }).click();
+    }
+    await expect(page.getByRole('complementary', {
+      name: 'Users, logout, and additional info panel',
+    })).toBeInViewport();
+  }
+}
+
 async function assertEdgeContact(page: Page, mobile: boolean) {
   const tab = page.locator('.app-server-tab--active');
   await expect(tab).toBeVisible();
@@ -110,6 +130,7 @@ async function assertEdgeContact(page: Page, mobile: boolean) {
 }
 
 async function createInvite(page: Page) {
+  await showPeople(page);
   const responsePromise = page.waitForResponse(
     (response) =>
       new URL(response.url()).pathname === '/api/invites' &&
@@ -137,6 +158,7 @@ async function createInvite(page: Page) {
 }
 
 async function openManagement(page: Page) {
+  await showPeople(page);
   await page
     .getByRole('button', { name: 'Manage invites', exact: true })
     .click();
@@ -159,6 +181,124 @@ async function scrollMetrics(region: Locator) {
   }));
 }
 
+for (const width of [375, 1440]) {
+  test(`server rail scroll controls and attached spacing at ${width}px`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width, height: 812 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const bundle = await build({
+      entryPoints: [resolve('e2e', 'fixtures', 'server-rail-browser.tsx')],
+      bundle: true,
+      platform: 'browser',
+      format: 'iife',
+      jsx: 'automatic',
+      alias: { '@': resolve('src') },
+      define: { 'process.env': '{}' },
+      outdir: 'fixture-build',
+      write: false,
+    });
+    await page.route('http://localhost/**', (route) =>
+      route.fulfill({ contentType: 'text/html', body: '<!doctype html><div id="root"></div>' }),
+    );
+    await page.goto('http://localhost/?server=fixture-active');
+    await page.evaluate(() => {
+      localStorage.setItem('chat_server_memberships_v1', JSON.stringify([{
+        serverId: 'fixture-active', label: 'Active', username: 'fixture', userId: 'fixture-user',
+      }]));
+    });
+    const script = bundle.outputFiles.find((file) => file.path.endsWith('.js'));
+    const styles = bundle.outputFiles.find((file) => file.path.endsWith('.css'));
+    if (!script || !styles) throw new Error('Missing fixture bundle');
+    await page.addStyleTag({ content: styles.text });
+    await page.addScriptTag({ content: script.text });
+    const rail = page.locator('.app-server-tabs-panel');
+    const list = rail.locator('.app-server-tabs-list');
+    await expect(rail.locator('.app-server-tab--active')).toBeVisible();
+    if (width < 768) {
+      await page.getByRole('region', { name: 'Messages and composer panel' })
+        .getByRole('button', { name: 'Previous panel' }).click();
+      await expect(page.getByRole('complementary', { name: 'Rooms panel' }))
+        .toBeInViewport();
+      const headerGaps = await page.evaluate(() => {
+        const tab = document.querySelector('.app-server-tab--active')!;
+        return Array.from(document.querySelectorAll('.app-mobile-panel-header'), (header) =>
+          header.getBoundingClientRect().top - tab.getBoundingClientRect().bottom);
+      });
+      expect(headerGaps).toHaveLength(3);
+      for (const gap of headerGaps) expect(Math.abs(gap)).toBeLessThanOrEqual(1);
+    }
+    await expect(rail.getByRole('button', { name: 'Scroll servers forward' })).toHaveCount(0);
+    await page.evaluate(() => {
+      const key = 'chat_server_memberships_v1';
+      const entries = JSON.parse(localStorage.getItem(key) || '[]');
+      const extra = Array.from({ length: 20 }, (_, index) => ({
+        serverId: `fixture-server-${index}`,
+        label: `Fixture ${index}`,
+        username: 'fixture',
+        userId: 'fixture-user',
+      }));
+      localStorage.setItem(key, JSON.stringify([...entries, ...extra]));
+      window.dispatchEvent(new Event('chat-server-memberships-changed'));
+    });
+    const forward = rail.getByRole('button', { name: 'Scroll servers forward' });
+    const backward = rail.getByRole('button', { name: 'Scroll servers backward' });
+    await expect(forward).toBeVisible();
+    await expect(backward).toBeDisabled();
+    await assertEdgeContact(page, width < 768);
+    const bounds = await rail.evaluate((element) => {
+      const active = element.querySelector('.app-server-tab--active')!.getBoundingClientRect();
+      const other = element.querySelector('.app-server-tab-row:not(.app-server-tab-row--active) .app-server-tab')!.getBoundingClientRect();
+      const add = element.querySelector('.app-server-tab--add')!;
+      const addBounds = add.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(add);
+      const label = range.getBoundingClientRect();
+      return {
+        activeRight: active.right,
+        otherRight: other.right,
+        activeBottom: active.bottom,
+        otherBottom: other.bottom,
+        addCenter: addBounds.left + addBounds.width / 2,
+        labelCenter: label.left + label.width / 2,
+      };
+    });
+    expect(width < 768 ? bounds.activeBottom - bounds.otherBottom : bounds.activeRight - bounds.otherRight)
+      .toBeGreaterThanOrEqual(3);
+    expect(Math.abs(bounds.addCenter - bounds.labelCenter)).toBeLessThanOrEqual(1);
+    await forward.click();
+    await expect.poll(() => list.evaluate((element, mobile) =>
+      mobile ? element.scrollLeft : element.scrollTop, width < 768)).toBeGreaterThan(0);
+    await expect(backward).toBeEnabled();
+    await backward.click();
+    await expect.poll(() => list.evaluate((element, mobile) =>
+      mobile ? element.scrollLeft : element.scrollTop, width < 768)).toBeLessThanOrEqual(1);
+    await forward.focus();
+    await page.keyboard.press('Enter');
+    await expect.poll(() => list.evaluate((element, mobile) =>
+      mobile ? element.scrollLeft : element.scrollTop, width < 768)).toBeGreaterThan(0);
+    await backward.click();
+    await expect.poll(() => list.evaluate((element, mobile) =>
+      mobile ? element.scrollLeft : element.scrollTop, width < 768)).toBeLessThanOrEqual(1);
+    const arrowBounds = await forward.boundingBox();
+    if (!arrowBounds) throw new Error('Missing scroll arrow bounds');
+    await page.mouse.move(arrowBounds.x + arrowBounds.width / 2, arrowBounds.y + arrowBounds.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(400);
+    await page.mouse.up();
+    await expect.poll(() => list.evaluate((element, mobile) =>
+      mobile ? element.scrollLeft : element.scrollTop, width < 768)).toBeGreaterThan(80);
+    const pluginRoot = page.frameLocator('iframe[title="Text display plugin"]').locator('#plugin-root');
+    for (const scheme of ['light', 'dark']) {
+      await page.evaluate((theme) => document.documentElement.setAttribute('data-theme', theme), scheme);
+      const panelColor = await page.locator('.app-main-panel')
+        .evaluate((element) => getComputedStyle(element).backgroundColor);
+      await expect(pluginRoot).toHaveCSS('background-color', panelColor);
+      await capture(page, testInfo, `rail-${width}-${scheme}`);
+    }
+  });
+}
+
 test('owner badges and invite buttons remain visible and padded', async ({
   page,
   isolatedServer,
@@ -168,6 +308,7 @@ test('owner badges and invite buttons remain visible and padded', async ({
   await createServer(page);
   for (const width of [1440, 375, 320]) {
     await page.setViewportSize({ width, height: 812 });
+    await showPeople(page);
     for (const colorScheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme });
       for (const name of ['Create invite', 'Manage invites']) {
@@ -184,7 +325,11 @@ test('owner badges and invite buttons remain visible and padded', async ({
             right: buttonRect.right - label.right,
           };
         });
-        expect(metrics.height).toBeGreaterThanOrEqual(44);
+        const labelHeight = await page.locator('.app-people-heading-labels').evaluate(
+          (element) => element.getBoundingClientRect().height,
+        );
+        expect(metrics.height).toBeGreaterThanOrEqual(24);
+        expect(Math.abs(metrics.height - labelHeight)).toBeLessThanOrEqual(2);
         expect(metrics.left).toBeGreaterThanOrEqual(12);
         expect(metrics.right).toBeGreaterThanOrEqual(12);
       }
@@ -196,6 +341,7 @@ test('owner badges and invite buttons remain visible and padded', async ({
   await expect(row.getByLabel('Server owner', { exact: true })).toBeVisible();
   await expect(row.getByLabel('Room owner, inherited from server')).toBeVisible();
   await row.getByRole('button', { name: `Actions for ${username}` }).click();
+  await page.getByRole('menuitem', { name: 'Ownership', exact: true }).click();
   await expect(page.getByRole('menuitem', { name: 'Manage server ownership' })).toBeVisible();
   await page.reload();
   await expect(page.getByLabel('Server owner', { exact: true })).toBeVisible();
@@ -496,7 +642,7 @@ for (const width of [1440, 375]) {
   test(`home layout places rail and all three panels correctly at ${width}px`, async ({
     isolatedServer,
     page,
-  }) => {
+  }, testInfo) => {
     await page.setViewportSize({ width, height: 900 });
     await register(page, isolatedServer.url);
     await createServer(page);
@@ -520,6 +666,15 @@ for (const width of [1440, 375]) {
     expect(panes.every((pane) => pane.children === 1)).toBe(true);
 
     const thread = page.locator('.app-message-thread-area');
+    const pluginRoot = page.frameLocator('iframe[title="Text display plugin"]').locator('#plugin-root');
+    for (const scheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
+      await expect(page.locator('html')).toHaveAttribute('data-theme', scheme);
+      const panelColor = await page.locator('.app-main-panel')
+        .evaluate((element) => getComputedStyle(element).backgroundColor);
+      await expect(pluginRoot).toHaveCSS('background-color', panelColor);
+      await capture(page, testInfo, `chat-corners-${width}-${scheme}`);
+    }
     if (width >= 768) {
       // Rail sits beside the panels and the row fills the remaining width.
       expect(panes[0].left).toBeGreaterThanOrEqual(rail!.x + rail!.width - 1);
@@ -536,6 +691,8 @@ for (const width of [1440, 375]) {
         name: 'Messages and composer panel',
         exact: true,
       });
+      await expect(messages.locator('.app-conversation-header')).toBeHidden();
+      await expect(messages.locator('.app-mobile-panel-header')).toBeVisible();
       await expect(thread).toBeInViewport();
       expect((await thread.boundingBox())!.height).toBeGreaterThan(200);
       await messages
@@ -543,7 +700,7 @@ for (const width of [1440, 375]) {
         .click();
       await expect(roomsHeader).toBeInViewport();
       const header = await roomsHeader.boundingBox();
-      expect(header!.y).toBeGreaterThanOrEqual(rail!.y + rail!.height - 1);
+      expect(Math.abs(header!.y - (rail!.y + rail!.height))).toBeLessThanOrEqual(1);
     }
   });
 }

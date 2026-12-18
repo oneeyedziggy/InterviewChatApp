@@ -1,6 +1,15 @@
-.app-conversation-header .app-invite-actions {
+.app-people-heading .app-invite-actions {
   flex: 0 0 auto;
   max-width: 100%;
+  flex-wrap: nowrap;
+  gap: 4px;
+  margin: 0;
+}
+
+.app-people-heading .app-invite-actions > button {
+  min-height: 32px;
+  padding: 8px 12px;
+  line-height: 1.15;
 }
 
 .app-category-create-form {

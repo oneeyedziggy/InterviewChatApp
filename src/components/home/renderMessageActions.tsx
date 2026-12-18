@@ -81,11 +81,10 @@ export const renderMessageActions = ({
               const anchor = (
                 e.currentTarget as HTMLElement
               ).getBoundingClientRect();
-              setActionMenuAnchor((current) => {
-                if (current) return null;
+              if (!actionMenuAnchor) {
                 closeOtherContextMenus();
-                return anchor;
-              });
+              }
+              setActionMenuAnchor(actionMenuAnchor ? null : anchor);
             }}
           >
             ⋯

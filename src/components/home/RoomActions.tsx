@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { MoreHorizontal } from 'lucide-react';
 import { AppModal } from '../AppModal';
-import { nameLengthError } from '../../utils/nameValidation';
+import { limitNameLength, nameLengthError } from '../../utils/nameValidation';
 import { normalizeRoomName } from '../../utils/unicode';
 import { OwnershipDialog } from '../OwnershipDialog';
 import type { Socket } from '../../utils/websocketClient';
@@ -64,7 +64,7 @@ export function RoomActions({ room, roomId, socket, label, rooms, canManage, ren
         {roomId && <button type="button" onClick={() => {
           menu.current?.removeAttribute('open');
           setOwnershipOpen(true);
-        }}>Room ownership</button>}
+        }}>Ownership</button>}
         {canManage && (['rename', 'delete'] as const).map(value => <button key={value} type="button" onClick={() => {
           menu.current?.removeAttribute('open');
           setDraft(room);
@@ -91,7 +91,7 @@ export function RoomActions({ room, roomId, socket, label, rooms, canManage, ren
               void submit();
             }
           }}
-          onFocus={event => event.currentTarget.select()} onChange={event => { setDraft(event.target.value); setError(''); }} />
+          onFocus={event => event.currentTarget.select()} onChange={event => { setDraft(limitNameLength(event.target.value)); setError(''); }} />
       </label> : <p>Delete this room and its messages for everyone on this server? This cannot be undone.</p>}
       {action === 'rename' && validationError && !pending && <p id={errorId} className="app-auth-error" role="alert">{validationError}</p>}
       {error && <p className="app-auth-error" role="alert">{error}</p>}

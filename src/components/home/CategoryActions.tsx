@@ -4,7 +4,7 @@ import { Check, MoreHorizontal } from 'lucide-react';
 import { AppModal } from '../AppModal';
 import type { RoomOrganization } from '../../utils/homeSocket/categoryOrganization';
 import { CATEGORY_SORT_OPTIONS, type CategorySortMode } from '../../utils/categoryPreferences';
-import { nameLengthError } from '../../utils/nameValidation';
+import { limitNameLength, nameLengthError } from '../../utils/nameValidation';
 import { normalizeRoomName } from '../../utils/unicode';
 
 type Category = RoomOrganization['categories'][number];
@@ -185,7 +185,7 @@ export function CategoryActions({ category, label, categories, canManage, rename
                   void submit();
                 }
               }}
-              onChange={event => { setDraft(event.target.value); setError(''); }} />
+              onChange={event => { setDraft(limitNameLength(event.target.value)); setError(''); }} />
           </label>
         ) : needsDestination ? (
           <label className="app-dialog-field">

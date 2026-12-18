@@ -21,7 +21,7 @@ import {
 } from './builtinText';
 import { isCompatibleTileWorldUpgrade } from './tileWorldCompatibility';
 
-const permissionLabels = {
+export const permissionLabels = {
   'room:events': 'Send and receive plugin actions in this room',
   'message:read': 'Read decrypted messages in this room',
   'message:render-override': 'Change how messages look for you',

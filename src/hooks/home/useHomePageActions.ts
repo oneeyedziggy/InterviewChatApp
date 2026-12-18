@@ -34,6 +34,7 @@ import { countUnicodeCodePoints, normalizeRoomName } from '../../utils/unicode';
 import { requireValidNameLength } from '../../utils/nameValidation';
 import {
   getUserIdByUsername,
+  getRoomIdByName,
   requireRoomIdByName,
   requireCurrentUserId as requireUserIdByUsername,
   getCurrentUserId,
@@ -45,7 +46,8 @@ import {
   renameRegularRoom,
   deleteRegularRoom,
 } from '../../utils/homeSocket/roomManagement';
-import { showInPageConfirm } from '../../utils/inPageDialog';
+import { showInPageAlert, showInPageConfirm } from '../../utils/inPageDialog';
+import { getOwnershipSnapshot, isProtectedOwner } from '../../utils/ownership';
 import { getMlsRoomParticipantIds } from '../../utils/mls/roomParticipants';
 import type { RoomDisplayChoice } from '../../modules/contract';
 import {
@@ -632,6 +634,16 @@ export function useHomePageActions(state: HomePageState) {
   };
 
   const handleBlockUser = (targetUser: string) => {
+    const userId = getUserIdByUsername(targetUser) || targetUser;
+    if (isProtectedOwner(
+      getOwnershipSnapshot(),
+      userId,
+      getRoomIdByName(state.currentRoom),
+      state.currentRoom,
+    )) {
+      showInPageAlert('This owner is protected from blocking in this scope.');
+      return;
+    }
     blockUser(targetUser);
     state.setBlockedUsersState(getBlockedUsers());
     console.log('[UserList] Blocked user', targetUser);

@@ -155,6 +155,7 @@ const makeClient = async (keys: StoredKeys) => {
       setRoomNotifications: setter('notifications'),
       setHiddenDmUnreadBaseline: setter('baseline'),
       setUserLastSeen: noop,
+      setUserJoinOrder: noop,
       setRoomMembers: noop,
       setActiveJoinRequests: noop,
       getSocket: () => socket,

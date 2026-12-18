@@ -230,6 +230,15 @@ export const registerInitialDataHandler = (
       } else if (data?.users) {
         ctx.applyPresence(data.users, []);
       }
+      if (data?.userLastSeen) ctx.setUserLastSeen(data.userLastSeen);
+      if (data?.userJoinOrder !== undefined) {
+        if (Array.isArray(data.userJoinOrder) &&
+            data.userJoinOrder.every((user: unknown) => typeof user === 'string')) {
+          ctx.setUserJoinOrder(data.userJoinOrder);
+        } else {
+          console.warn('[Socket] Invalid user join order:', data.userJoinOrder);
+        }
+      }
 
       await ensureDefaultRoomExists({
         socket,

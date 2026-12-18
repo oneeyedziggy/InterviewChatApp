@@ -23,6 +23,7 @@ export const renderMessageUserMenu = ({
   setPendingSendKeyConfirm,
   currentUserId,
   isBlockedAuthor,
+  isProtectedAuthor,
   pendingSendKeyConfirm,
   messageDisplayUsername,
   setTransferPassword,
@@ -48,6 +49,7 @@ export const renderMessageUserMenu = ({
   >;
   currentUserId?: string;
   isBlockedAuthor: boolean;
+  isProtectedAuthor: boolean;
   pendingSendKeyConfirm: { user: string; anchor: DOMRect } | null;
   messageDisplayUsername: string;
   setTransferPassword: Dispatch<SetStateAction<string>>;
@@ -114,7 +116,7 @@ export const renderMessageUserMenu = ({
             >
               Unblock
             </ContextMenuItem>
-          ) : message.userId !== currentUserId ? (
+          ) : message.userId !== currentUserId && !isProtectedAuthor ? (
             <ContextMenuItem
               type="button"
               role="menuitem"
