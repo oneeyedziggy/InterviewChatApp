@@ -212,6 +212,24 @@ export const upsertServerMembership = (
   membership: ServerMembership,
 ): ServerMembership[] => mergeServerMemberships([membership]);
 
+export const moveServerMembership = (
+  serverId: string,
+  userId: string,
+  direction: -1 | 1,
+): ServerMembership[] => {
+  const memberships = loadServerMemberships();
+  const index = memberships.findIndex(
+    (membership) => membership.serverId === serverId && membership.userId === userId,
+  );
+  const target = index + direction;
+  if (index < 0 || target < 0 || target >= memberships.length) {
+    throw new Error('Server order changed. Try again.');
+  }
+  [memberships[index], memberships[target]] = [memberships[target], memberships[index]];
+  saveServerMemberships(memberships);
+  return memberships;
+};
+
 export const removeServerMembership = (
   serverId: string,
 ): ServerMembership[] => {

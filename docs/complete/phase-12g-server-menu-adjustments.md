@@ -2,7 +2,12 @@
 
 Explore adjustments to the server menu and its organization.
 
-Status: Planned. Inspect the existing implementation and tests before changing or claiming any selected-tab behavior. Coordinate with [phase 19](INDEX.md#phase-19) verification.
+Status: Planned. Inspect the existing implementation and tests before changing or claiming any selected-tab behavior. Coordinate with [phase 19](../planned-phases/INDEX.md#phase-19) verification.
+
+## Progress
+
+- Server action menus provide local-only Move server earlier/later commands. Order is stored with local memberships: existing entries keep their order, new or rejoined entries append, and temporarily unavailable memberships remain in place. Storage failures are reported. Expanded touch rails show the action trigger without hover.
+- Drag reordering, compact touch action discovery and the full responsive verification below remain outstanding.
 
 ## Initial direction
 
@@ -21,4 +26,4 @@ Status: Planned. Inspect the existing implementation and tests before changing o
 
 Test local order persistence across server additions/removals, keyboard and touch alternatives, focus, and existing server actions. Exercise desktop/mobile, light/dark and collapsed/expanded selected-tab geometry; extend the existing responsive server-controls coverage.
 
-Related: [Phase 11](INDEX.md#phase-11) and [Phase 19](INDEX.md#phase-19).
+Related: [Phase 11](../planned-phases/INDEX.md#phase-11) and [Phase 19](../planned-phases/INDEX.md#phase-19).

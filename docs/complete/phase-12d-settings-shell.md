@@ -1,6 +1,6 @@
 # Phase 12d: Settings shell
 
-**Depends on:** [phase 10](INDEX.md#phase-10) and [phase 11](INDEX.md#phase-11). This is the first actionable phase; it can proceed independently of later role and platform work.
+**Depends on:** [phase 10](../planned-phases/INDEX.md#phase-10) and [phase 11](../planned-phases/INDEX.md#phase-11). This is the first actionable phase; it can proceed independently of later role and platform work.
 
 ## Scope
 
@@ -11,4 +11,4 @@
 
 ## Decisions and verification
 
-Choose concise section labels and the surface's interaction pattern before implementation. Do not invent account-management operations or enable unimplemented settings. Test the gear and surface, focus and dismissal, mobile/desktop layouts, theme control, independent scrolling and unchanged Logout behavior. Include the surface in [phase 19](INDEX.md#phase-19) verification.
+Choose concise section labels and the surface's interaction pattern before implementation. Do not invent account-management operations or enable unimplemented settings. Test the gear and surface, focus and dismissal, mobile/desktop layouts, theme control, independent scrolling and unchanged Logout behavior. Include the surface in [phase 19](../planned-phases/INDEX.md#phase-19) verification.

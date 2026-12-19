@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ServerTabsPanel } from './ServerTabsPanel';
 import { createServerForCurrentUser } from '../utils/serverCreation';
 import { joinServerFromInvite } from '../utils/serverJoining';
+import { moveServerMembership } from '../utils/serverRegistry';
 
 vi.mock('../utils/gpg', () => ({
   clearServerSessionForUser: vi.fn(),
@@ -32,14 +33,15 @@ vi.mock('../utils/inPageDialog', () => ({
 }));
 vi.mock('../utils/serverRegistry', () => ({
   loadServerMemberships: () => [
-    { serverId: 'one', label: 'First Server', shorthand: 'FS' },
-    { serverId: 'two', label: '🚀 Launch Pad' },
+    { serverId: 'one', userId: 'alice', label: 'First Server', shorthand: 'FS' },
+    { serverId: 'two', userId: 'alice', label: '🚀 Launch Pad' },
   ],
   loadServerMembershipsAsync: async () => [
-    { serverId: 'one', label: 'First Server', shorthand: 'FS' },
-    { serverId: 'two', label: '🚀 Launch Pad' },
+    { serverId: 'one', userId: 'alice', label: 'First Server', shorthand: 'FS' },
+    { serverId: 'two', userId: 'alice', label: '🚀 Launch Pad' },
   ],
   serverMembershipsChangedEvent: 'memberships-changed',
+  moveServerMembership: vi.fn(),
   removeServerMembership: vi.fn(),
 }));
 
@@ -232,6 +234,33 @@ describe('ServerTabsPanel', () => {
     ).toBeInTheDocument();
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('menuitem')).not.toBeInTheDocument();
+  });
+
+  it('moves a server from its keyboard-accessible menu and restores focus', async () => {
+    vi.mocked(moveServerMembership).mockReturnValue([
+      { serverId: 'two', userId: 'alice', username: 'alice', label: '🚀 Launch Pad' },
+      { serverId: 'one', userId: 'alice', username: 'alice', label: 'First Server' },
+    ]);
+    render(<ServerTabsPanel />);
+    const trigger = await screen.findByRole('button', { name: 'Actions for First Server' });
+    await userEvent.click(trigger);
+    expect(screen.getByRole('menuitem', { name: 'Move server earlier' })).toBeDisabled();
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Move server later' }));
+    expect(moveServerMembership).toHaveBeenCalledWith('one', 'alice', 1);
+    expect(trigger).toHaveFocus();
+    expect(screen.getAllByRole('button').filter((button) =>
+      ['🚀 Launch Pad', 'First Server'].includes(button.getAttribute('aria-label') || ''),
+    ).map((button) => button.getAttribute('aria-label'))).toEqual(['🚀 Launch Pad', 'First Server']);
+  });
+
+  it('reports a failure to save the local server order', async () => {
+    vi.mocked(moveServerMembership).mockImplementation(() => { throw new Error('Storage unavailable'); });
+    render(<ServerTabsPanel />);
+    const trigger = await screen.findByRole('button', { name: 'Actions for First Server' });
+    await userEvent.click(trigger);
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Move server later' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Storage unavailable');
+    expect(trigger).toHaveFocus();
   });
 
   it('offers Leave server from the ellipsis menu for an inactive tab', async () => {

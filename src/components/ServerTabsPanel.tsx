@@ -24,6 +24,7 @@ import {
   loadServerMemberships,
   loadServerMembershipsAsync,
   serverMembershipsChangedEvent,
+  moveServerMembership,
   removeServerMembership,
   type ServerMembership,
 } from '../utils/serverRegistry';
@@ -56,9 +57,11 @@ export const ServerTabsPanel = () => {
   const [newServerLabel, setNewServerLabel] = useState('');
   const [isCreating, setIsCreating] = useState(false);
   const [createError, setCreateError] = useState('');
+  const [orderError, setOrderError] = useState('');
   const [joinInvite, setJoinInvite] = useState<ParsedInviteLink | null>(null);
   const [menu, setMenu] = useState<{
     serverId: string;
+    userId: string;
     anchor: DOMRect;
   } | null>(null);
   const [ownershipServer, setOwnershipServer] = useState<ServerMembership | null>(null);
@@ -148,7 +151,7 @@ export const ServerTabsPanel = () => {
   useEffect(() => {
     const refresh = () => {
       setMemberships(loadServerMemberships());
-      void loadServerMembershipsAsync().then(setMemberships);
+      void loadServerMembershipsAsync().then(() => setMemberships(loadServerMemberships()));
       setActiveServerId(
         new URLSearchParams(window.location.search).get('server') || '',
       );
@@ -311,16 +314,17 @@ export const ServerTabsPanel = () => {
 
   const openTabMenu = (
     serverId: string,
+    userId: string,
     event: MouseEvent<HTMLButtonElement>,
   ) => {
     event.stopPropagation();
     menuTriggerRef.current = event.currentTarget;
     const anchor = event.currentTarget.getBoundingClientRect();
-    if (menu?.serverId !== serverId) {
+    if (menu?.serverId !== serverId || menu.userId !== userId) {
       closeOtherContextMenus();
     }
     setMenu((current) =>
-      current?.serverId === serverId ? null : { serverId, anchor },
+      current?.serverId === serverId && current.userId === userId ? null : { serverId, userId, anchor },
     );
   };
 
@@ -346,10 +350,10 @@ export const ServerTabsPanel = () => {
       <div className={`app-server-tabs-viewport${scrollState.overflow ? ' app-server-tabs-viewport--overflow' : ''}`}>
         {scrollState.overflow && scrollArrow(-1)}
       <div ref={listRef} className="app-server-tabs-list">
-        {memberships.map((membership) => (
+        {memberships.map((membership, index) => (
           <div
-            className={`app-server-tab-row${(membership.alias || membership.serverId) === activeServerId ? ' app-server-tab-row--active' : ''}${menu?.serverId === membership.serverId ? ' app-server-tab-row--menu-open' : ''}`}
-            key={membership.serverId}
+            className={`app-server-tab-row${(membership.alias || membership.serverId) === activeServerId ? ' app-server-tab-row--active' : ''}${menu?.serverId === membership.serverId && menu.userId === membership.userId ? ' app-server-tab-row--menu-open' : ''}`}
+            key={JSON.stringify([membership.serverId, membership.userId])}
           >
             <button
               type="button"
@@ -383,13 +387,13 @@ export const ServerTabsPanel = () => {
               type="button"
               className="app-server-tab-menu-button"
               aria-label={`Actions for ${membership.label}`}
-              aria-expanded={menu?.serverId === membership.serverId}
+              aria-expanded={menu?.serverId === membership.serverId && menu.userId === membership.userId}
               title={`Actions for ${membership.label}`}
-              onClick={(event) => openTabMenu(membership.serverId, event)}
+              onClick={(event) => openTabMenu(membership.serverId, membership.userId, event)}
             >
               ⋯
             </button>
-            {menu?.serverId === membership.serverId &&
+            {menu?.serverId === membership.serverId && menu.userId === membership.userId &&
               createPortal(
                 <ContextMenuSurface
                   ref={menuSurfaceRef}
@@ -404,6 +408,28 @@ export const ServerTabsPanel = () => {
                     })
                   }
                 >
+                  {([-1, 1] as const).map((direction) => (
+                    <ContextMenuItem
+                      key={direction}
+                      type="button"
+                      role="menuitem"
+                      disabled={direction === -1 ? index === 0 : index === memberships.length - 1}
+                      onClick={() => {
+                        try {
+                          setMemberships(moveServerMembership(membership.serverId, membership.userId, direction));
+                          setOrderError('');
+                          setMenu(null);
+                          menuTriggerRef.current?.focus();
+                        } catch (error) {
+                          setOrderError(error instanceof Error ? error.message : 'Unable to save server order.');
+                          setMenu(null);
+                          menuTriggerRef.current?.focus();
+                        }
+                      }}
+                    >
+                      {direction === -1 ? 'Move server earlier' : 'Move server later'}
+                    </ContextMenuItem>
+                  ))}
                   <ContextMenuItem
                     type="button"
                     role="menuitem"
@@ -444,6 +470,7 @@ export const ServerTabsPanel = () => {
       </div>
         {scrollState.overflow && scrollArrow(1)}
       </div>
+      {orderError && <span className="app-auth-error" role="alert">{orderError}</span>}
       <AppModal
         open={isCreateOpen}
         title="Add/Join a server"

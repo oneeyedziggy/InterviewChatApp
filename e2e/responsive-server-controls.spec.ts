@@ -245,6 +245,19 @@ for (const width of [375, 1440]) {
     const backward = rail.getByRole('button', { name: 'Scroll servers backward' });
     await expect(forward).toBeVisible();
     await expect(backward).toBeDisabled();
+    const reorderTrigger = rail.getByRole('button', { name: 'Actions for Fixture 0' });
+    await reorderTrigger.focus();
+    await page.keyboard.press('Enter');
+    await page.getByRole('menuitem', { name: 'Move server earlier' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(reorderTrigger).toBeFocused();
+    await expect.poll(() => page.evaluate(() =>
+      JSON.parse(localStorage.getItem('chat_server_memberships_v1') || '[]')
+        .slice(0, 2).map((entry: { serverId: string }) => entry.serverId),
+    )).toEqual(['fixture-server-0', 'fixture-active']);
+    await page.keyboard.press('Enter');
+    await page.getByRole('menuitem', { name: 'Move server later' }).focus();
+    await page.keyboard.press('Enter');
     await assertEdgeContact(page, width < 768);
     const bounds = await rail.evaluate((element) => {
       const active = element.querySelector('.app-server-tab--active')!.getBoundingClientRect();

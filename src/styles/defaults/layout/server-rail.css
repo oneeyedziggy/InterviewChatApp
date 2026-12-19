@@ -138,6 +138,12 @@
   opacity: 1;
 }
 
+@media (hover: none) {
+  .app-server-tabs-panel:not(.app-server-tabs-panel--collapsed) .app-server-tab-menu-button {
+    opacity: 1;
+  }
+}
+
 .app-server-tab--active {
   z-index: 2;
   border-width: 2px;

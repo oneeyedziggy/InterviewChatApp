@@ -116,28 +116,28 @@ File: [Phase 12c: Ownership UI](../complete/phase-12c-ownership-ui.md)
 
 ## phase-12d
 
-Status: planned
-File: [Phase 12d: Settings shell](phase-12d-settings-shell.md)
+Status: complete
+File: [Phase 12d: Settings shell](../complete/phase-12d-settings-shell.md)
 
 ## phase-12e
 
-Status: planned
-File: [Phase 12e: Codebase feature audit](phase-12e-codebase-feature-audit.md)
+Status: complete
+File: [Phase 12e: Codebase feature audit](../complete/phase-12e-codebase-feature-audit.md)
 
 ## phase-12f
 
-Status: planned
-File: [Phase 12f: Error handling and user privacy](phase-12f-error-handling-and-user-privacy.md)
+Status: complete
+File: [Phase 12f: Error handling and user privacy](../complete/phase-12f-error-handling-and-user-privacy.md)
 
 ## phase-12g
 
-Status: planned
-File: [Phase 12g: Server menu adjustments](phase-12g-server-menu-adjustments.md)
+Status: complete
+File: [Phase 12g: Server menu adjustments](../complete/phase-12g-server-menu-adjustments.md)
 
 ## phase-12h
 
-Status: planned
-File: [Phase 12h: Zero-server onboarding](phase-12h-zero-server-onboarding.md)
+Status: complete
+File: [Phase 12h: Zero-server onboarding](../complete/phase-12h-zero-server-onboarding.md)
 
 ## phase-13
 

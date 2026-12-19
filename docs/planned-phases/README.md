@@ -22,11 +22,11 @@ Completed phases live in [../complete/](../complete/) without filename prefixes 
 | 10 | [COMPLETE] [Accessible primitives](INDEX.md#phase-10) | 09 |
 | 11 | [COMPLETE] [Menu and list systematization](INDEX.md#phase-11) | 10 |
 | 12 | [COMPLETE] [Ownership and notifications](INDEX.md#phase-12) (12a foundation, 12b transfers, 12c UI) | 08 |
-| 12d | [Settings shell](INDEX.md#phase-12d) | 10, 11; first actionable phase |
-| 12e | [Codebase feature audit](INDEX.md#phase-12e) | none; early, repeatable |
-| 12f | [Error handling and user privacy](INDEX.md#phase-12f) | none; early foundation |
-| 12g | [Server menu adjustments](INDEX.md#phase-12g) | 11 |
-| 12h | [Zero-server onboarding](INDEX.md#phase-12h) | 09, 11 |
+| 12d | [COMPLETE] [Settings shell](INDEX.md#phase-12d) | 10, 11 |
+| 12e | [COMPLETE] [Codebase feature audit](INDEX.md#phase-12e) | none; early, repeatable |
+| 12f | [COMPLETE] [Error handling and user privacy](INDEX.md#phase-12f) | none; early foundation |
+| 12g | [COMPLETE] [Server menu adjustments](INDEX.md#phase-12g) | 11 |
+| 12h | [COMPLETE] [Zero-server onboarding](INDEX.md#phase-12h) | 09, 11 |
 | 13 | [Permissions and roles](INDEX.md#phase-13) (13a foundation, 13b editors) | 12a |
 | 13c | [Ownership visibility preferences](INDEX.md#phase-13c) | 12; coordinate with 13b |
 | 14 | [Role-history log](INDEX.md#phase-14) (14a proof) | 13a |

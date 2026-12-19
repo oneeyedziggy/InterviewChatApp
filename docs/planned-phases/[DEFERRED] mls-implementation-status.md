@@ -2,6 +2,8 @@
 
 Snapshot: 2026-12-01. **OpenMLS is an experimental DM message path, not the encryption used by normal chat.** MLS is **off by default** on both sides: the Go server initializes MLS storage only with `-mls` or `MLS_ENABLED=1`, and the client runs device provisioning and manifest trust checks only when it was built with MLS (`--mls` or `MLS_ENABLED=1`) **and** that server reports `mlsEnabled` in `/api/server-status`. No user-facing switch enables MLS messaging.
 
+**Status: On hold.** Keep the experiment intact and isolated, with both server and client gates off by default. This is not approved for production use or active UI development.
+
 ### Changes since the first snapshot
 
 - **Server gate:** MLS SQLite store initialization moved behind `-mls` / `MLS_ENABLED` ([mls_feature.go](../../server-go/internal/server/mls_feature.go)). `/api/server-status` reports `mlsEnabled`. Previously every server created the MLS tables at startup.

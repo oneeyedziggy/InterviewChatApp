@@ -1,6 +1,6 @@
 # Phase 12h: Zero-server welcome and onboarding
 
-Status: Planned before [phase 19](INDEX.md#phase-19) verifies the no-server state; scope and layout details are open.
+Status: Planned before [phase 19](../planned-phases/INDEX.md#phase-19) verifies the no-server state; scope and layout details are open.
 
 ## Goal
 
@@ -43,6 +43,6 @@ Test loading, failure, zero memberships, successful create/join, invalid invite,
 
 ## Related phases
 
-- [Phase 09: Design brief and tokens](INDEX.md#phase-09) owns the calm workspace style and the useful no-server/create-join direction.
-- [Phase 11: Menu and list systematization](INDEX.md#phase-11) owns action placement and list semantics.
-- [Phase 19: Design foundation verification](INDEX.md#phase-19) verifies no-server, create/join, responsive, theme, and accessibility states.
+- [Phase 09: Design brief and tokens](../planned-phases/INDEX.md#phase-09) owns the calm workspace style and the useful no-server/create-join direction.
+- [Phase 11: Menu and list systematization](../planned-phases/INDEX.md#phase-11) owns action placement and list semantics.
+- [Phase 19: Design foundation verification](../planned-phases/INDEX.md#phase-19) verifies no-server, create/join, responsive, theme, and accessibility states.

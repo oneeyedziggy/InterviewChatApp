@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import {
   loadServerMemberships,
   mergeServerMemberships,
+  moveServerMembership,
   removeServerMembership,
   upsertServerMembership,
 } from './serverRegistry';
@@ -77,6 +78,28 @@ describe('server membership persistence', () => {
     expect(
       mergeServerMemberships([membership, otherTenant, otherAccount]),
     ).toEqual([membership, otherTenant, otherAccount]);
+  });
+
+  it('persists local order across membership additions, removals and updates', () => {
+    const second = { ...membership, serverId: 'second', alias: 'second', shorthand: 'S' };
+    const third = { ...membership, serverId: 'third', alias: 'third', shorthand: 'T' };
+    mergeServerMemberships([membership, second]);
+    moveServerMembership('second', membership.userId, -1);
+    upsertServerMembership(third);
+    upsertServerMembership({ ...membership, label: 'Updated' });
+    expect(loadServerMemberships().map((entry) => entry.serverId)).toEqual([
+      'second', 'tenant-id', 'third',
+    ]);
+    removeServerMembership('tenant-id');
+    expect(loadServerMemberships().map((entry) => entry.serverId)).toEqual(['second', 'third']);
+    expect(() => moveServerMembership('second', membership.userId, -1)).toThrow('Server order changed');
+  });
+
+  it('moves only the selected account when a server has multiple memberships', () => {
+    const other = { ...membership, userId: 'other', shorthand: 'MY' };
+    mergeServerMemberships([membership, other]);
+    moveServerMembership(membership.serverId, 'other', -1);
+    expect(loadServerMemberships().map((entry) => entry.userId)).toEqual(['other', 'account-id']);
   });
 
   it('does not remap a canonical tenant whose ID matches another alias', () => {
